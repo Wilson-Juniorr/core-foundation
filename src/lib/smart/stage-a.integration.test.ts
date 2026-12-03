@@ -630,75 +630,56 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     ).toEqual({ post_quote_next_at: null });
   });
 
-  it("adota run Smart legado por oportunidade, sem nome, sem zerar contagem e sem reenviar rascunho", async () => {
-    vi.setSystemTime(new Date("2026-03-05T15:00:00Z"));
-    const { runId } = await start();
-    await fixture.pg.query(
-      "UPDATE followup_runs SET policy_key=NULL,smart_state='waiting_approval',contacts_done=2,last_contact_accepted_at='2026-03-03T15:00:00Z',next_contact_at=NULL,next_evaluation_at=NULL WHERE id=$1",
-      [runId],
-    );
-    const old = crypto.randomUUID();
-    await fixture.pg.query(
-      "INSERT INTO scheduled_actions(id,user_id,flow_run_id,conversation_id,contact_id,opportunity_id,action_type,content,scheduled_for,status,cancel_on_reply,attempts,idempotency_key,requires_approval) VALUES($1,$2,$3,$4,$5,$6,'text_message','texto antigo','2026-03-04T15:00:00Z','needs_approval',true,0,$7,true)",
-      [old, user, runId, conv, contact, opp, `legacy-${old}`],
-    );
-    const result = await activatePostQuote(db(), user, contact, opp);
-    expect(result.status).toBe("adopted");
-    const run = await runFor(runId);
-    expect(run["policy_key"]).toBe("post_quote_v1");
-    expect(run["contacts_done"]).toBe(2);
-    expect(run["status"]).toBe("active");
-    expect(new Date(run["next_contact_at"] as string).getTime()).toBeGreaterThanOrEqual(
-      new Date("2026-03-06T15:00:00Z").getTime(),
-    );
-    expect(run["next_evaluation_at"]).not.toBeNull();
-    expect((await actionFor(runId))["status"]).toBe("stale");
-  });
+  it.each(["active", "paused"])(
+    "adoção indisponível preserva %s, rascunhos e aprovação explícita",
+    async (status) => {
+      const { runId } = await start();
+      await patchControl(db(), conv, { force_approval_next: true });
+      await fixture.pg.query(
+        "UPDATE followup_runs SET policy_key=NULL,status=$2,contacts_done=2,stop_reason='post_quote_manual_pause',next_evaluation_at=NULL WHERE id=$1",
+        [runId, status],
+      );
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,content,requires_approval) VALUES($1,$2,$3,'needs_approval','texto antigo',true)",
+        [user, runId, conv],
+      );
+      const beforeRun = await runFor(runId);
+      const beforeAction = await actionFor(runId);
+      const beforeControl = await loadControl(db(), conv);
+      // Both stale and concurrent callers fail before any history sync or CAS.
+      const results = await Promise.allSettled([
+        activatePostQuote(db(), user, contact, opp),
+        activatePostQuote(db(), user, contact, opp),
+      ]);
+      for (const result of results) {
+        expect(result.status).toBe("rejected");
+        if (result.status === "rejected")
+          expect(String(result.reason)).toContain("temporariamente indisponível");
+      }
+      expect(await runFor(runId)).toEqual(beforeRun);
+      expect(await actionFor(runId)).toEqual(beforeAction);
+      expect(await loadControl(db(), conv)).toEqual(beforeControl);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
 
-  it("adoção preserva pausa manual e aprovação explícita sem preparar envio", async () => {
-    vi.setSystemTime(new Date("2026-03-05T15:00:00Z"));
-    const { runId } = await start();
-    await patchControl(db(), conv, { force_approval_next: true });
-    await fixture.pg.query(
-      "UPDATE followup_runs SET policy_key=NULL,status='paused',stop_reason='post_quote_manual_pause',next_contact_reason='Pausado por você.',next_contact_responsible='human',contacts_done=1,next_contact_at=NULL,next_evaluation_at='2026-03-05T15:00:00Z' WHERE id=$1",
-      [runId],
-    );
-    const result = await activatePostQuote(db(), user, contact, opp);
-    expect(result.status).toBe("adopted");
-    const run = await runFor(runId);
-    expect(run["status"]).toBe("paused");
-    expect(run["stop_reason"]).toBe("post_quote_manual_pause");
-    expect(run["next_contact_reason"]).toBe("Pausado por você.");
-    expect(run["next_evaluation_at"]).toBeNull();
-    expect(run["contacts_done"]).toBe(1);
-    expect((await loadControl(db(), conv))?.force_approval_next).toBe(true);
-    expect((await fixture.db.from("scheduled_actions").select("id")).data).toHaveLength(0);
-  });
-
-  it("recusa adoção com tentativa incerta ou oportunidade diferente", async () => {
-    const { runId } = await start();
-    await fixture.pg.query("UPDATE followup_runs SET policy_key=NULL WHERE id=$1", [runId]);
-    const other = crypto.randomUUID();
-    await fixture.pg.query(
-      "INSERT INTO opportunities(id,user_id,contact_id,title,status) VALUES($1,$2,$3,'Outra cotação','open')",
-      [other, user, contact],
-    );
-    await expect(activatePostQuote(db(), user, contact, other)).rejects.toThrow(
-      "outra oportunidade",
-    );
-    const uncertain = crypto.randomUUID();
-    await fixture.pg.query(
-      "INSERT INTO scheduled_actions(id,user_id,flow_run_id,conversation_id,contact_id,opportunity_id,action_type,content,scheduled_for,status,cancel_on_reply,attempts,idempotency_key,send_state,send_started_at) VALUES($1,$2,$3,$4,$5,$6,'text_message','incerto','2026-03-04T15:00:00Z','processing',true,1,$7,'uncertain','2026-03-04T15:00:00Z')",
-      [uncertain, user, runId, conv, contact, opp, `uncertain-${uncertain}`],
-    );
-    await expect(activatePostQuote(db(), user, contact, opp)).rejects.toThrow("sem confirmação");
-    await fixture.pg.query(
-      "UPDATE scheduled_actions SET status='scheduled',send_state='accepted',send_started_at=NULL WHERE id=$1",
-      [uncertain],
-    );
-    await expect(activatePostQuote(db(), user, contact, opp)).rejects.toThrow("sem confirmação");
-    expect((await runFor(runId))["policy_key"]).toBeNull();
-  });
+  it.each(["failed", "cancelled", "stale", "sent"])(
+    "adoção não toca tentativa incerta fora dos status pendentes: %s",
+    async (status) => {
+      const { runId } = await start();
+      await fixture.pg.query("UPDATE followup_runs SET policy_key=NULL WHERE id=$1", [runId]);
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,send_state) VALUES($1,$2,$3,$4,'uncertain')",
+        [user, runId, conv, status],
+      );
+      const before = await actionFor(runId);
+      await expect(activatePostQuote(db(), user, contact, opp)).rejects.toThrow(
+        "temporariamente indisponível",
+      );
+      expect(await actionFor(runId)).toEqual(before);
+      expect((await runFor(runId))["policy_key"]).toBeNull();
+    },
+  );
 
   it("repara aprovação órfã idempotentemente e preserva aprovação explícita e pausas", async () => {
     vi.setSystemTime(new Date("2026-03-05T15:00:00Z"));
@@ -1102,11 +1083,164 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     );
     expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({
       recovered: 0,
-      skipped_uncertain: 1,
+      skipped_uncertain: 0,
     });
     expect((await actionFor(runId))["status"]).toBe("blocked");
     expect(fake.send).not.toHaveBeenCalled();
   });
+
+  it.each(["accepted", "sent", "delivered", "read", "started", "uncertain", "unknown"])(
+    "recovery preserves inconsistent transport %s for reconciliation",
+    async (transport) => {
+      const { runId } = await start({ history: false });
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,smart_strategy,send_state,updated_at) VALUES($1,$2,$3,'blocked','CHECK_IN',$4,'2026-03-01T13:00:00Z')",
+        [user, runId, conv, transport],
+      );
+      const before = await actionFor(runId);
+      expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 0 });
+      expect(await actionFor(runId)).toEqual(before);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["send_started_at", "message_id", "executed_at"])(
+    "rejected with %s evidence requires reconciliation",
+    async (column) => {
+      const { runId } = await start({ history: false });
+      const value = column === "message_id" ? crypto.randomUUID() : "2026-03-01T13:00:00Z";
+      await fixture.pg.query(
+        `INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,smart_strategy,send_state,updated_at,${column}) VALUES($1,$2,$3,'blocked','CHECK_IN','rejected','2026-03-01T13:00:00Z',$4)`,
+        [user, runId, conv, value],
+      );
+      const before = await actionFor(runId);
+      expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 0 });
+      expect(await actionFor(runId)).toEqual(before);
+    },
+  );
+
+  it("filters more than five unsafe transports before LIMIT, recovering the later eligible draft", async () => {
+    const { runId } = await start({ history: false });
+    for (let i = 0; i < 7; i++)
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,smart_strategy,send_state,updated_at) VALUES($1,$2,$3,'blocked','CHECK_IN','accepted','2026-03-01T13:00:00Z')",
+        [user, runId, conv],
+      );
+    const eligible = crypto.randomUUID();
+    await fixture.pg.query(
+      "INSERT INTO scheduled_actions(id,user_id,flow_run_id,conversation_id,status,smart_strategy,send_state,updated_at) VALUES($1,$2,$3,$4,'blocked','CHECK_IN','rejected','2026-03-02T13:00:00Z')",
+      [eligible, user, runId, conv],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 1 });
+    expect(
+      (await fixture.pg.query("SELECT status FROM scheduled_actions WHERE id=$1", [eligible]))
+        .rows[0],
+    ).toEqual({ status: "stale" });
+    expect(
+      (
+        await fixture.pg.query(
+          "SELECT count(*)::int AS n FROM scheduled_actions WHERE send_state='accepted' AND status='blocked'",
+        )
+      ).rows[0],
+    ).toEqual({ n: 7 });
+  });
+
+  it.each(["started", "accepted"])(
+    "transport %s wins between SELECT and UPDATE even with unchanged updated_at",
+    async (transport) => {
+      const { runId } = await start({ history: false });
+      const id = crypto.randomUUID();
+      const message = crypto.randomUUID();
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(id,user_id,flow_run_id,conversation_id,status,smart_strategy,updated_at) VALUES($1,$2,$3,$4,'processing','CHECK_IN','2026-03-01T13:00:00Z')",
+        [id, user, runId, conv],
+      );
+      await fixture.pg.query(
+        "INSERT INTO conversations(id,user_id,phone_number) VALUES($1,$2,'+5511999999999')",
+        [conv, user],
+      );
+      await fixture.pg.query(
+        "INSERT INTO messages(id,user_id,conversation_id,direction,status,recipient_phone) VALUES($1,$2,$3,'outbound','pending','+5511999999999')",
+        [message, user, conv],
+      );
+      const original = fixture.pg.query.bind(fixture.pg);
+      let raced = false;
+      const spy = vi.spyOn(fixture.pg, "query").mockImplementation(async (sql, params, options) => {
+        if (!raced && sql.startsWith('UPDATE "scheduled_actions"')) {
+          raced = true;
+          if (transport === "started") {
+            // Actual dispatch RPC uses the same action row lock. No updated_at
+            // trigger in the fixture: transport predicates must prevent the CAS.
+            expect(
+              await fixture.db.rpc("begin_automation_dispatch", {
+                p_action: id,
+                p_user: user,
+                p_message: message,
+              }),
+            ).toEqual({ data: true, error: null });
+          } else {
+            // Inconsistent acceptance without timestamps or receipt fields:
+            // only the transport whitelist can prevent this invalidation.
+            await original("UPDATE scheduled_actions SET send_state='accepted'");
+          }
+        }
+        return original(sql, params, options);
+      });
+      try {
+        expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 0 });
+        expect(raced).toBe(true);
+        expect((await actionFor(runId))["status"]).toBe("processing");
+        expect((await actionFor(runId))["send_state"]).toBe(transport);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  it("recovery winning the action lock prevents a later dispatcher from starting", async () => {
+    const { runId } = await start({ history: false });
+    const id = crypto.randomUUID();
+    const message = crypto.randomUUID();
+    await fixture.pg.query(
+      "INSERT INTO scheduled_actions(id,user_id,flow_run_id,conversation_id,status,smart_strategy,updated_at) VALUES($1,$2,$3,$4,'processing','CHECK_IN','2026-03-01T13:00:00Z')",
+      [id, user, runId, conv],
+    );
+    await fixture.pg.query(
+      "INSERT INTO conversations(id,user_id,phone_number) VALUES($1,$2,'+5511999999999')",
+      [conv, user],
+    );
+    await fixture.pg.query(
+      "INSERT INTO messages(id,user_id,conversation_id,direction,status,recipient_phone) VALUES($1,$2,$3,'outbound','pending','+5511999999999')",
+      [message, user, conv],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 1 });
+    expect(
+      await fixture.db.rpc("begin_automation_dispatch", {
+        p_action: id,
+        p_user: user,
+        p_message: message,
+      }),
+    ).toEqual({ data: false, error: null });
+    expect((await actionFor(runId))["status"]).toBe("stale");
+    expect((await actionFor(runId))["send_state"]).toBeNull();
+  });
+
+  it.each(["failed", "cancelled", "stale"])(
+    "orphan recovery preserves unresolved transport in %s",
+    async (status) => {
+      const { runId } = await start({ history: false });
+      await fixture.pg.query(
+        "UPDATE followup_runs SET smart_state='waiting_approval',next_evaluation_at=NULL WHERE id=$1",
+        [runId],
+      );
+      await fixture.pg.query(
+        "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,send_state) VALUES($1,$2,$3,$4,'uncertain')",
+        [user, runId, conv, status],
+      );
+      expect(await recoverOrphanSmartApprovals(db(), 5)).toEqual({ recovered: 0 });
+      expect((await runFor(runId))["next_evaluation_at"]).toBeNull();
+    },
+  );
 
   it("a greeting after human service gets a conservative contextual return instead of an orphan hold", async () => {
     const { runId } = await start({ history: false });

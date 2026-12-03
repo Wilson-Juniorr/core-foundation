@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -7,6 +8,7 @@
 >
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
+
 <!-- LOVABLE:END -->
 
 ## Development and verification
@@ -31,6 +33,9 @@
 - The post-quote deal sheet (stage, decider, quoted plan, temperature) lives as columns on `customer_memory`, merged only through `src/lib/ai/deal-sheet.ts` (tested): human-confirmed fields are never overwritten and empty AI readings never erase known facts.
 
 ## Post-quote execution
+
+- Legacy policy adoption stays unavailable until adoption and dispatch share a transactional locking protocol; a failed adoption must never mutate drafts or history.
+- Stale-action recovery uses the same proven-unsent transport whitelist in selection and atomic update; filter before limiting so unresolved sends cannot starve safe drafts.
 - Explicit post-quote runs use the versioned cadence module and persisted run progress; legacy runs remain opt-in unchanged.
 - Context mutations use the atomic control RPC; operational decisions do not bump context, while proposal and instruction triggers do.
 - Smart evaluations use expiring claims and transactional schedule insertion; logical-contact uniqueness prevents competing pending actions.

@@ -119,6 +119,12 @@ export async function activatePostQuote(
   if (live && !options.recoverRunId && !legacyAdoption)
     throw new Error("Já existe um acompanhamento ativo ou pausado; nada foi alterado.");
   const contextNote = options.contextNote?.trim() || null;
+  // Reject before history sync, opt-out writes or any other mutation. A client
+  // cannot bypass this guard by calling the server function directly.
+  if (legacyAdoption) {
+    const { assertLegacyAdoptionAvailable } = await import("./post-quote-adoption.server");
+    assertLegacyAdoptionAvailable();
+  }
   if (
     contextNote &&
     (contextNote.length < POST_QUOTE_NOTE_MIN || contextNote.length > POST_QUOTE_NOTE_MAX)

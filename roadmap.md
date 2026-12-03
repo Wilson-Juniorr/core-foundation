@@ -1,5 +1,9 @@
 # Rodada atual — pós-cotação automático confiável
-- [x] Adotar política atual em runs Smart legados somente por ativação explícita e evidências de dono/fluxo/oportunidade, sem nome como prova, zerar contagem, reenviar ou retomar pausas
+
+- [x] Revisão f77ffcf: whitelist de transporte no SELECT/UPDATE, exclusão antes de LIMIT e regressões com dispatch real + aceite inconsistente
+- [x] Suspender adoção não transacional antes de qualquer mutação; falha sem efeitos validada com chamadas concorrentes, pausas e aprovação explícita
+- [x] Lint global concluído: cache compilado causava demora; 0 erros/7 warnings, tipos OK, 207/207 testes, build OK do preview pelo harness; sem publicação/dados reais
+- [ ] Reabilitar adoção explícita de Smart legado — bloqueada até transação compartilhada com dispatcher e testes de rollback/concorrência PostgreSQL; função atual recusa sem alterar nada
 - [x] Reparar estados órfãos waiting_approval sem ação correspondente e ciclos ativos sem avaliação, preservando pausa manual e force_approval_next
 - [x] Diagnosticar ativação → avaliação → ação → dispatch → recibo e aprovações/pausas com evidências agregadas
 - [x] Garantir acompanhamento neutro sem histórico e primeira data >=24h às 10h, sem inventar dados
@@ -9,9 +13,11 @@
 - [x] Corrigir busca por telefone formatado e falhas de mídia sem afirmar contexto lido
 - [x] Adicionar regressões e integração isolada para ativação, resposta, humano, datas, aprovação, oito contatos, cron, adoção e estados órfãos
 - [x] Validar tipos, 187 testes, build e lint dos arquivos alterados; revisar migrações e commitar sem publicar
-- [ ] Concluir lint global (`eslint .` excedeu 17 minutos e foi cancelado) e confirmar a resposta HTTP do cron após revisão/publicação
+- [x] Concluir lint global — artefatos `.oj-cache` reproduziram a demora; exclusão apenas de gerados resolveu
+- [ ] Confirmar build de produção e resposta HTTP do cron após revisão/publicação (nenhuma publicação nesta rodada)
 
 # Agente pós-cotação
+
 - [x] Agenda em dias úteis/feriados + "daqui N dias"
 - [x] Condições e campanhas (tela + uso pelo agente)
 - [x] Ficha viva: etapa, decisor, plano cotado e temperatura por cliente
@@ -25,7 +31,9 @@
 - [ ] Ajuste de tom (aguarda exemplos reais de conversa do usuário)
 
 # Pós-cotação confiável (plano aprovado 06/11)
+
 ## Etapa A
+
 - [x] Patch de seleção aplicado: Yasmin F Souza sem oportunidade (consulta e ficha confirmadas); zero/uma/várias e fechadas validadas em 1280px/390px com respostas simuladas, sem escrita/ativação/envio; suíte 105/105 e lint dos arquivos alterados OK
 - [x] Corrigir dia 0/32, hora sem dia e conflito dia da semana/data; compromisso único com minutos; regressões reproduzidas antes da correção e suíte 94/94 após
 - [x] Preparar roteiro `docs/post-quote-published-test.md`: cotação manual → ficha → devolução com aprovação → reagendamento individual → aprovação/recebimento/1 de 8/CRM; sem ativação/envio pelo agente de desenvolvimento
@@ -47,7 +55,11 @@
 - [x] Memória em conversas com mais de 400 mensagens
 - [x] Janelas sem interseção bloqueiam; aprovação mantém horário; sem reenvio cego
 - [x] Botão "Ativar pós-cotação" + próximo contato visível
+
 ## Etapa B
+
 - [ ] Decisão por mensagem (texto/áudio), botões Assumir/Resolvida/Reagendar/Pausar/Encerrar
+
 ## Etapa C
+
 - [ ] Áudios da Biblioteca, encerramento em partes, recibos UAZAPI, simulação completa
