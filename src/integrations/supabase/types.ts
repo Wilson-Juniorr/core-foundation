@@ -30,6 +30,7 @@ export type Database = {
           text: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           agent_reply?: string | null
           applied_at?: string | null
@@ -77,6 +78,7 @@ export type Database = {
           status: Database["public"]["Enums"]["ai_job_status"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           claimed_at?: string | null
@@ -139,6 +141,7 @@ export type Database = {
           total_tokens: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           created_at?: string
@@ -193,7 +196,7 @@ export type Database = {
           id: string
           kind: string
           last_detected_at: string
-          metadata: Json
+          metadata: NonNullable<Json>
           occurrences: number
           opportunity_id: string | null
           priority: Database["public"]["Enums"]["attention_priority"]
@@ -201,7 +204,7 @@ export type Database = {
           reason: string
           resolution_note: string | null
           resolved_at: string | null
-          score_factors: Json
+          score_factors: NonNullable<Json>
           snoozed_until: string | null
           status: Database["public"]["Enums"]["attention_status"]
           suggested_action: string | null
@@ -212,6 +215,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           blocks_automation?: boolean
           bucket?: string
@@ -223,7 +227,7 @@ export type Database = {
           id?: string
           kind: string
           last_detected_at?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurrences?: number
           opportunity_id?: string | null
           priority?: Database["public"]["Enums"]["attention_priority"]
@@ -231,7 +235,7 @@ export type Database = {
           reason: string
           resolution_note?: string | null
           resolved_at?: string | null
-          score_factors?: Json
+          score_factors?: NonNullable<Json>
           snoozed_until?: string | null
           status?: Database["public"]["Enums"]["attention_status"]
           suggested_action?: string | null
@@ -253,7 +257,7 @@ export type Database = {
           id?: string
           kind?: string
           last_detected_at?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           occurrences?: number
           opportunity_id?: string | null
           priority?: Database["public"]["Enums"]["attention_priority"]
@@ -261,7 +265,7 @@ export type Database = {
           reason?: string
           resolution_note?: string | null
           resolved_at?: string | null
-          score_factors?: Json
+          score_factors?: NonNullable<Json>
           snoozed_until?: string | null
           status?: Database["public"]["Enums"]["attention_status"]
           suggested_action?: string | null
@@ -304,11 +308,12 @@ export type Database = {
           entity_id: string | null
           entity_type: string | null
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           severity: string
           summary: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor?: string
@@ -316,7 +321,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           severity?: string
           summary: string
           user_id: string
@@ -328,7 +333,7 @@ export type Database = {
           entity_id?: string | null
           entity_type?: string | null
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           severity?: string
           summary?: string
           user_id?: string
@@ -340,7 +345,7 @@ export type Database = {
           blocked_by: string | null
           confidence: number | null
           contact_id: string | null
-          context: Json
+          context: NonNullable<Json>
           conversation_id: string | null
           created_at: string
           decision: Database["public"]["Enums"]["automation_decision"]
@@ -351,18 +356,19 @@ export type Database = {
           opportunity_id: string | null
           prompt_version: string | null
           reason: string
-          rules: Json
+          rules: NonNullable<Json>
           scheduled_action_id: string | null
           strategy_id: string | null
           strategy_name: string | null
           strategy_version: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           blocked_by?: string | null
           confidence?: number | null
           contact_id?: string | null
-          context?: Json
+          context?: NonNullable<Json>
           conversation_id?: string | null
           created_at?: string
           decision: Database["public"]["Enums"]["automation_decision"]
@@ -373,7 +379,7 @@ export type Database = {
           opportunity_id?: string | null
           prompt_version?: string | null
           reason: string
-          rules?: Json
+          rules?: NonNullable<Json>
           scheduled_action_id?: string | null
           strategy_id?: string | null
           strategy_name?: string | null
@@ -384,7 +390,7 @@ export type Database = {
           blocked_by?: string | null
           confidence?: number | null
           contact_id?: string | null
-          context?: Json
+          context?: NonNullable<Json>
           conversation_id?: string | null
           created_at?: string
           decision?: Database["public"]["Enums"]["automation_decision"]
@@ -395,7 +401,7 @@ export type Database = {
           opportunity_id?: string | null
           prompt_version?: string | null
           reason?: string
-          rules?: Json
+          rules?: NonNullable<Json>
           scheduled_action_id?: string | null
           strategy_id?: string | null
           strategy_name?: string | null
@@ -469,6 +475,7 @@ export type Database = {
           user_id: string
           valid_until: string | null
         }
+        ComputedFields: never
         Insert: {
           audience?: string | null
           created_at?: string
@@ -520,6 +527,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           commitment_type: string
           confidence?: number
@@ -605,6 +613,7 @@ export type Database = {
           user_id: string
           whatsapp_allowed: boolean
         }
+        ComputedFields: never
         Insert: {
           automation_allowed?: boolean
           contact_id: string
@@ -654,6 +663,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -699,6 +709,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -763,7 +774,7 @@ export type Database = {
           next_responsible_at: string | null
           next_responsible_reason: string | null
           owner: string
-          pressure_factors: Json
+          pressure_factors: NonNullable<Json>
           pressure_score: number
           primary_objection: string | null
           response_probability: number | null
@@ -777,6 +788,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           audio_context_unknown?: boolean
           buying_stage?: string
@@ -802,7 +814,7 @@ export type Database = {
           next_responsible_at?: string | null
           next_responsible_reason?: string | null
           owner?: string
-          pressure_factors?: Json
+          pressure_factors?: NonNullable<Json>
           pressure_score?: number
           primary_objection?: string | null
           response_probability?: number | null
@@ -841,7 +853,7 @@ export type Database = {
           next_responsible_at?: string | null
           next_responsible_reason?: string | null
           owner?: string
-          pressure_factors?: Json
+          pressure_factors?: NonNullable<Json>
           pressure_score?: number
           primary_objection?: string | null
           response_probability?: number | null
@@ -875,7 +887,7 @@ export type Database = {
           dedupe_key: string | null
           id: string
           insight_type: string
-          metadata: Json
+          metadata: NonNullable<Json>
           opportunity_id: string | null
           source: Database["public"]["Enums"]["memory_source"]
           source_message_id: string | null
@@ -883,6 +895,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: number
           contact_id: string
@@ -892,7 +905,7 @@ export type Database = {
           dedupe_key?: string | null
           id?: string
           insight_type: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           opportunity_id?: string | null
           source?: Database["public"]["Enums"]["memory_source"]
           source_message_id?: string | null
@@ -909,7 +922,7 @@ export type Database = {
           dedupe_key?: string | null
           id?: string
           insight_type?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           opportunity_id?: string | null
           source?: Database["public"]["Enums"]["memory_source"]
           source_message_id?: string | null
@@ -958,13 +971,14 @@ export type Database = {
           is_archived: boolean
           last_message_at: string | null
           last_message_preview: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           phone_number: string | null
           unread_count: number
           updated_at: string
           user_id: string
           whatsapp_connection_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           created_at?: string
@@ -974,7 +988,7 @@ export type Database = {
           is_archived?: boolean
           last_message_at?: string | null
           last_message_preview?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           phone_number?: string | null
           unread_count?: number
           updated_at?: string
@@ -990,7 +1004,7 @@ export type Database = {
           is_archived?: boolean
           last_message_at?: string | null
           last_message_preview?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           phone_number?: string | null
           unread_count?: number
           updated_at?: string
@@ -1017,80 +1031,81 @@ export type Database = {
       customer_memory: {
         Row: {
           analysis_status: string
-          competitors: Json
+          competitors: NonNullable<Json>
           confidence: number
           contact_id: string
           created_at: string
           current_summary: string | null
-          customer_commitments: Json
+          customer_commitments: NonNullable<Json>
           customer_intent: string
           deal_stage: string
-          decision_factors: Json
+          decision_factors: NonNullable<Json>
           decision_maker: string | null
           do_not_contact: boolean
-          field_sources: Json
+          field_sources: NonNullable<Json>
           id: string
-          important_dates: Json
+          important_dates: NonNullable<Json>
           interest_level: string
           last_analyzed_at: string | null
           last_analyzed_message_id: string | null
           last_error: string | null
-          main_objections: Json
+          main_objections: NonNullable<Json>
           message_cursor_at: string | null
           message_cursor_id: string | null
           model: string | null
           next_step_detected: string | null
           opportunity_id: string | null
-          pending_information: Json
-          products_or_services: Json
+          pending_information: NonNullable<Json>
+          products_or_services: NonNullable<Json>
           prompt_version: string | null
           quoted_lives: number | null
           quoted_operator: string | null
           quoted_plan: string | null
           quoted_value: number | null
-          relevant_values: Json
-          seller_commitments: Json
+          relevant_values: NonNullable<Json>
+          seller_commitments: NonNullable<Json>
           sentiment: string
           temperature: string
           temperature_reason: string | null
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           analysis_status?: string
-          competitors?: Json
+          competitors?: NonNullable<Json>
           confidence?: number
           contact_id: string
           created_at?: string
           current_summary?: string | null
-          customer_commitments?: Json
+          customer_commitments?: NonNullable<Json>
           customer_intent?: string
           deal_stage?: string
-          decision_factors?: Json
+          decision_factors?: NonNullable<Json>
           decision_maker?: string | null
           do_not_contact?: boolean
-          field_sources?: Json
+          field_sources?: NonNullable<Json>
           id?: string
-          important_dates?: Json
+          important_dates?: NonNullable<Json>
           interest_level?: string
           last_analyzed_at?: string | null
           last_analyzed_message_id?: string | null
           last_error?: string | null
-          main_objections?: Json
+          main_objections?: NonNullable<Json>
           message_cursor_at?: string | null
           message_cursor_id?: string | null
           model?: string | null
           next_step_detected?: string | null
           opportunity_id?: string | null
-          pending_information?: Json
-          products_or_services?: Json
+          pending_information?: NonNullable<Json>
+          products_or_services?: NonNullable<Json>
           prompt_version?: string | null
           quoted_lives?: number | null
           quoted_operator?: string | null
           quoted_plan?: string | null
           quoted_value?: number | null
-          relevant_values?: Json
-          seller_commitments?: Json
+          relevant_values?: NonNullable<Json>
+          seller_commitments?: NonNullable<Json>
           sentiment?: string
           temperature?: string
           temperature_reason?: string | null
@@ -1099,39 +1114,39 @@ export type Database = {
         }
         Update: {
           analysis_status?: string
-          competitors?: Json
+          competitors?: NonNullable<Json>
           confidence?: number
           contact_id?: string
           created_at?: string
           current_summary?: string | null
-          customer_commitments?: Json
+          customer_commitments?: NonNullable<Json>
           customer_intent?: string
           deal_stage?: string
-          decision_factors?: Json
+          decision_factors?: NonNullable<Json>
           decision_maker?: string | null
           do_not_contact?: boolean
-          field_sources?: Json
+          field_sources?: NonNullable<Json>
           id?: string
-          important_dates?: Json
+          important_dates?: NonNullable<Json>
           interest_level?: string
           last_analyzed_at?: string | null
           last_analyzed_message_id?: string | null
           last_error?: string | null
-          main_objections?: Json
+          main_objections?: NonNullable<Json>
           message_cursor_at?: string | null
           message_cursor_id?: string | null
           model?: string | null
           next_step_detected?: string | null
           opportunity_id?: string | null
-          pending_information?: Json
-          products_or_services?: Json
+          pending_information?: NonNullable<Json>
+          products_or_services?: NonNullable<Json>
           prompt_version?: string | null
           quoted_lives?: number | null
           quoted_operator?: string | null
           quoted_plan?: string | null
           quoted_value?: number | null
-          relevant_values?: Json
-          seller_commitments?: Json
+          relevant_values?: NonNullable<Json>
+          seller_commitments?: NonNullable<Json>
           sentiment?: string
           temperature?: string
           temperature_reason?: string | null
@@ -1184,6 +1199,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_type?: Database["public"]["Enums"]["followup_action_type"]
           asset_id?: string | null
@@ -1264,6 +1280,7 @@ export type Database = {
           window_end: string | null
           window_start: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1324,6 +1341,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           contact_id: string
@@ -1429,7 +1447,7 @@ export type Database = {
           approved_at: string | null
           asset_rationale: string | null
           contact_id: string | null
-          context_snapshot: Json
+          context_snapshot: NonNullable<Json>
           conversation_id: string | null
           created_at: string
           edited_content: string | null
@@ -1451,11 +1469,12 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           asset_rationale?: string | null
           contact_id?: string | null
-          context_snapshot?: Json
+          context_snapshot?: NonNullable<Json>
           conversation_id?: string | null
           created_at?: string
           edited_content?: string | null
@@ -1481,7 +1500,7 @@ export type Database = {
           approved_at?: string | null
           asset_rationale?: string | null
           contact_id?: string | null
-          context_snapshot?: Json
+          context_snapshot?: NonNullable<Json>
           conversation_id?: string | null
           created_at?: string
           edited_content?: string | null
@@ -1570,6 +1589,7 @@ export type Database = {
           version: number
           when_to_use: string | null
         }
+        ComputedFields: never
         Insert: {
           allowed_asset_types?: Database["public"]["Enums"]["content_asset_type"][]
           allowed_assets?: string[]
@@ -1628,7 +1648,7 @@ export type Database = {
           media_mime_type: string | null
           media_url: string | null
           message_type: Database["public"]["Enums"]["message_type"]
-          metadata: Json
+          metadata: NonNullable<Json>
           read_at: string | null
           recipient_phone: string | null
           sender_phone: string | null
@@ -1638,6 +1658,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           conversation_id: string
@@ -1651,7 +1672,7 @@ export type Database = {
           media_mime_type?: string | null
           media_url?: string | null
           message_type?: Database["public"]["Enums"]["message_type"]
-          metadata?: Json
+          metadata?: NonNullable<Json>
           read_at?: string | null
           recipient_phone?: string | null
           sender_phone?: string | null
@@ -1674,7 +1695,7 @@ export type Database = {
           media_mime_type?: string | null
           media_url?: string | null
           message_type?: Database["public"]["Enums"]["message_type"]
-          metadata?: Json
+          metadata?: NonNullable<Json>
           read_at?: string | null
           recipient_phone?: string | null
           sender_phone?: string | null
@@ -1724,6 +1745,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id: string
           created_at?: string
@@ -1802,6 +1824,7 @@ export type Database = {
           title: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           body: string
@@ -1846,6 +1869,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1874,6 +1898,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -1893,7 +1918,7 @@ export type Database = {
       scheduled_actions: {
         Row: {
           action_type: Database["public"]["Enums"]["followup_action_type"]
-          analyzed_message_ids: Json
+          analyzed_message_ids: NonNullable<Json>
           analyzed_through_at: string | null
           attempts: number
           cancel_on_reply: boolean
@@ -1931,9 +1956,10 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           action_type?: Database["public"]["Enums"]["followup_action_type"]
-          analyzed_message_ids?: Json
+          analyzed_message_ids?: NonNullable<Json>
           analyzed_through_at?: string | null
           attempts?: number
           cancel_on_reply?: boolean
@@ -1973,7 +1999,7 @@ export type Database = {
         }
         Update: {
           action_type?: Database["public"]["Enums"]["followup_action_type"]
-          analyzed_message_ids?: Json
+          analyzed_message_ids?: NonNullable<Json>
           analyzed_through_at?: string | null
           attempts?: number
           cancel_on_reply?: boolean
@@ -2088,6 +2114,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           allowed_media?: string[]
           allowed_strategies?: string[]
@@ -2152,6 +2179,7 @@ export type Database = {
           used_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           channel?: string
           contact_id?: string | null
@@ -2234,16 +2262,17 @@ export type Database = {
           created_at: string
           event_type: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           opportunity_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           contact_id?: string | null
           created_at?: string
           event_type: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           opportunity_id?: string | null
           user_id: string
         }
@@ -2252,7 +2281,7 @@ export type Database = {
           created_at?: string
           event_type?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           opportunity_id?: string | null
           user_id?: string
         }
@@ -2301,6 +2330,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active_conversation_minutes?: number
           alert_phone?: string | null
@@ -2368,7 +2398,7 @@ export type Database = {
           last_event_at: string | null
           last_sync_status: string | null
           last_synced_at: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           phone_number: string | null
           provider: string
           status: Database["public"]["Enums"]["whatsapp_connection_status"]
@@ -2376,6 +2406,7 @@ export type Database = {
           user_id: string
           webhook_secret: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -2386,7 +2417,7 @@ export type Database = {
           last_event_at?: string | null
           last_sync_status?: string | null
           last_synced_at?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           phone_number?: string | null
           provider?: string
           status?: Database["public"]["Enums"]["whatsapp_connection_status"]
@@ -2404,7 +2435,7 @@ export type Database = {
           last_event_at?: string | null
           last_sync_status?: string | null
           last_synced_at?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           phone_number?: string | null
           provider?: string
           status?: Database["public"]["Enums"]["whatsapp_connection_status"]
@@ -2423,6 +2454,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           base_url: string
           connection_id: string
@@ -2466,7 +2498,7 @@ export type Database = {
       }
       analytics_flows: { Args: { _from: string; _to: string }; Returns: Json }
       analytics_funnel: { Args: { _from: string; _to: string }; Returns: Json }
-      analytics_health: { Args: never; Returns: Json }
+      analytics_health: { Args: Record<PropertyKey, never>; Returns: Json }
       analytics_overview: {
         Args: { _from: string; _to: string }
         Returns: Json
