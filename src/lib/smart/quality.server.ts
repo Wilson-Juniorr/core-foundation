@@ -79,6 +79,10 @@ export interface QualityInput {
   memorySummary: string | null;
   /** Fases sensíveis (recusa/encerramento) têm régua própria. */
   sensitivePhase: boolean;
+  /** Pós-cotação pode usar acompanhamento neutro sem histórico completo. */
+  neutralFollowUp?: boolean;
+  /** Resumo confirmado pelo consultor; também serve de contexto, sem ser obrigatório. */
+  contextNote?: string | null;
 }
 
 /**
@@ -104,6 +108,17 @@ export function reviewMessage(input: QualityInput): QualityResult {
         similarity: 0,
       };
     }
+  }
+
+  if (
+    input.neutralFollowUp &&
+    (/\br\$\s*\d/i.test(message) || /\b\d+\s*%\s*(de\s*)?desconto\b/i.test(message))
+  ) {
+    return {
+      verdict: "reject",
+      reason: "O acompanhamento neutro não pode inventar preço ou desconto.",
+      similarity: 0,
+    };
   }
 
   // Repetição do que já enviamos.
@@ -140,7 +155,9 @@ export function reviewMessage(input: QualityInput): QualityResult {
     GENERIC_ONLY.some((phrase) => strippedName.includes(normalize(phrase)));
 
   // Cita algo concreto do histórico?
-  const context = [...input.inboundTexts, input.memorySummary ?? ""].join(" ");
+  const context = [...input.inboundTexts, input.memorySummary ?? "", input.contextNote ?? ""].join(
+    " ",
+  );
   const contextWords = new Set(
     normalize(context)
       .split(" ")

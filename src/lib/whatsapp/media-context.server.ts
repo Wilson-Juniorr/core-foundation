@@ -379,6 +379,7 @@ export async function readContactMedia(db: Db, scope: Scope) {
 
   const { data: ready, error: readyError } = await attachmentQuery(db, scope)
     .in("metadata->media_context->>status", ["ready", "partial", "failed"])
+    .is("metadata->media_context->analysis_acknowledged", null)
     .is("metadata->media_context->in_memory", null)
     .order("sent_at")
     .order("id")
@@ -397,7 +398,18 @@ export async function markMediaAnalyzed(db: Db, userId: string, messages: MediaR
     if (!context?.claim) continue;
     const { error } = await db
       .from("messages")
-      .update({ metadata: { ...metadata, media_context: { ...context, in_memory: true } } })
+      .update({
+        metadata: {
+          ...metadata,
+          media_context: {
+            ...context,
+            analysis_acknowledged: true,
+            content_understood: context.status === "ready" || context.status === "partial",
+            // Mantido para compatibilidade de filas antigas; não significa leitura.
+            in_memory: true,
+          },
+        },
+      })
       .eq("id", message.id)
       .eq("user_id", userId)
       .eq("metadata->media_context->>claim", context.claim);

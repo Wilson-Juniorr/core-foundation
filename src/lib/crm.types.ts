@@ -1,5 +1,6 @@
 import type { OpportunityStatus } from "./domain/opportunity-status";
 import type { PostSaleStage } from "./domain/post-sale";
+import type { PostQuoteSignal } from "./smart/post-quote-view";
 
 /** Valor serializável usado no metadata flexível dos eventos de timeline. */
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
@@ -78,4 +79,5 @@ export type ContactSignal = {
   followup_status: "active" | "paused" | null;
   blocked_actions: number;
   last_inbound_at: string | null;
+  post_quote: PostQuoteSignal | null;
 };

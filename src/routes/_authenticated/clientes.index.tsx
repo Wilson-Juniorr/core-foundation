@@ -14,6 +14,22 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { contactSignalsQuery, contactsQuery } from "@/lib/crm.queries";
 import { formatPhone } from "@/lib/domain/phone";
+import { postQuoteOperationalView } from "@/lib/smart/post-quote-view";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+const spFormat = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 export const Route = createFileRoute("/_authenticated/clientes/")({
   head: () => ({
@@ -38,6 +54,7 @@ export const Route = createFileRoute("/_authenticated/clientes/")({
 function ContactsPage() {
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [operationFilter, setOperationFilter] = useState<"all" | "needs_you" | "automatic">("all");
   const [creating, setCreating] = useState(false);
   const [reading, setReading] = useState(false);
   const [printContact, setPrintContact] = useState<ReadResult | null>(null);
@@ -45,6 +62,11 @@ function ContactsPage() {
   const contactIds = (contacts.data ?? []).map((contact) => contact.id);
   const signals = useQuery(contactSignalsQuery(contactIds));
   const signalById = new Map((signals.data ?? []).map((signal) => [signal.contact_id, signal]));
+  const visibleContacts = (contacts.data ?? []).filter((contact) => {
+    if (operationFilter === "all") return true;
+    const operational = postQuoteOperationalView(signalById.get(contact.id)?.post_quote);
+    return operational?.mode === operationFilter;
+  });
 
   return (
     <AppShell
@@ -85,9 +107,29 @@ function ContactsPage() {
               Mostrar arquivados
             </Label>
           </div>
+          <Select
+            value={operationFilter}
+            onValueChange={(value) => setOperationFilter(value as typeof operationFilter)}
+          >
+            <SelectTrigger aria-label="Filtrar acompanhamento" className="w-full sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os acompanhamentos</SelectItem>
+              <SelectItem value="needs_you">Precisa de você</SelectItem>
+              <SelectItem value="automatic">Automático</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
-        {contacts.isPending ? (
+        {signals.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            Não foi possível carregar os sinais de acompanhamento. Os clientes continuam visíveis;
+            tente atualizar antes de filtrar.
+          </p>
+        )}
+
+        {contacts.isPending || (operationFilter !== "all" && signals.isPending) ? (
           <LoadingState rows={5} />
         ) : contacts.isError ? (
           <ErrorState onRetry={() => contacts.refetch()} />
@@ -106,9 +148,14 @@ function ContactsPage() {
               </Button>
             }
           />
+        ) : visibleContacts.length === 0 ? (
+          <EmptyState
+            title="Nenhum cliente neste filtro"
+            description="Altere o filtro de acompanhamento para ver os demais clientes."
+          />
         ) : (
           <ul className="divide-y rounded-lg border">
-            {contacts.data.map((contact) => (
+            {visibleContacts.map((contact) => (
               <li key={contact.id}>
                 <Link
                   to="/clientes/$contactId"
@@ -120,13 +167,46 @@ function ContactsPage() {
                     <p className="truncate text-sm text-muted-foreground">
                       {formatPhone(contact.phone) || contact.email || "Sem contato registrado"}
                     </p>
+                    {(() => {
+                      const operational = postQuoteOperationalView(
+                        signalById.get(contact.id)?.post_quote,
+                      );
+                      if (!operational) return null;
+                      return (
+                        <div className="mt-2 max-w-xl text-xs text-muted-foreground">
+                          <p>
+                            <span className="font-medium text-foreground">
+                              {operational.nextAction}
+                            </span>
+                            {operational.nextAt
+                              ? ` · ${spFormat.format(new Date(operational.nextAt))} (São Paulo)`
+                              : " · sem data"}
+                          </p>
+                          <p className="line-clamp-2">
+                            {operational.reason} · Responsável: {operational.responsible}
+                          </p>
+                          {operational.lastAcceptedAt && (
+                            <p>
+                              Último contato aceito:{" "}
+                              {spFormat.format(new Date(operational.lastAcceptedAt))}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {(() => {
                       const signal = signalById.get(contact.id);
                       if (!signal) return null;
+                      const operational = postQuoteOperationalView(signal.post_quote);
                       return (
                         <>
+                          {operational?.mode === "needs_you" ? (
+                            <Badge variant="destructive">Precisa de você</Badge>
+                          ) : operational?.mode === "automatic" ? (
+                            <Badge variant="secondary">Automático</Badge>
+                          ) : null}
                           {signal.blocked_actions > 0 ? (
                             <Badge variant="destructive">Follow-up bloqueado</Badge>
                           ) : signal.followup_status === "active" ? (

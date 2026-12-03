@@ -1,3 +1,13 @@
+# Rodada atual — pós-cotação automático confiável
+- [ ] Diagnosticar ativação → avaliação → ação → dispatch → recibo e aprovações/pausas com evidências agregadas
+- [ ] Garantir acompanhamento neutro sem histórico e primeira data >=24h às 10h, sem inventar dados
+- [ ] Automatizar follow-up seguro, preservando travas explícitas e retomada humana contextual
+- [ ] Recuperar ciclos parados e reavaliar pendências antigas de forma limitada, idempotente e sem rajadas
+- [ ] Enxugar ficha/lista com próxima ação, espera, responsável, última execução e filtros
+- [ ] Corrigir busca por telefone formatado e falhas de mídia sem afirmar contexto lido
+- [ ] Adicionar regressões e integração isolada para ativação, resposta, humano, datas, aprovação, oito contatos e cron
+- [ ] Executar verificação completa, revisar migrações/implantação e commitar sem publicar
+
 # Agente pós-cotação
 - [x] Agenda em dias úteis/feriados + "daqui N dias"
 - [x] Condições e campanhas (tela + uso pelo agente)

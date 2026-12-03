@@ -575,6 +575,10 @@ export interface PreSendSnapshot {
   requiresApproval: boolean;
   confidence: number | null;
   confidenceMin: number;
+  /** Aprovação humana desta mesma versão do texto. */
+  approvedAt: Date | null;
+  /** Pós-cotação trata mídias novas na geração; mídia antiga não trava texto neutro. */
+  postQuote: boolean;
 }
 
 export interface PreSendDecision {
@@ -632,7 +636,10 @@ export function evaluatePreSend(snapshot: PreSendSnapshot): PreSendDecision {
     return deny("stale", "O contexto da conversa mudou depois da geração desta mensagem.");
   }
 
-  if (snapshot.audioContextUnknown) {
+  const approvedCurrentVersion =
+    snapshot.approvedAt !== null && (!generatedAt || snapshot.approvedAt >= generatedAt);
+
+  if (snapshot.audioContextUnknown && !snapshot.postQuote && !approvedCurrentVersion) {
     return deny("approval", "Existe um áudio sem transcrição: revise antes de enviar.");
   }
 
@@ -652,7 +659,12 @@ export function evaluatePreSend(snapshot: PreSendSnapshot): PreSendDecision {
     );
   }
 
-  if (snapshot.confidence !== null && snapshot.confidence < snapshot.confidenceMin) {
+  if (
+    !snapshot.postQuote &&
+    !approvedCurrentVersion &&
+    snapshot.confidence !== null &&
+    snapshot.confidence < snapshot.confidenceMin
+  ) {
     return deny(
       "approval",
       `Confiança da decisão (${Math.round(snapshot.confidence * 100)}%) abaixo do mínimo do fluxo.`,

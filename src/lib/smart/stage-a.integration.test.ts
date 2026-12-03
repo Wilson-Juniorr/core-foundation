@@ -9,7 +9,8 @@ import {
 import { executeClaimedAction } from "../followup/engine.server";
 import { loadControl, patchControl, registerCustomerMessage } from "./control.server";
 import { nextSilenceContact, POST_QUOTE_FLOW_NAME } from "./post-quote-cadence";
-import { applyReturn } from "./return.server";
+import { applyReturn, computeReturnPlan } from "./return.server";
+import { recoverStaleSmartActions } from "./recovery.server";
 import { loadMessages } from "../ai/analysis.server";
 import { reconcileSmartSends } from "./send-reconciliation.server";
 import { approveSmartAction } from "./approvals.server";
@@ -24,6 +25,11 @@ const fake = vi.hoisted(() => ({ send: vi.fn(), decision: vi.fn(), policy: "allo
 vi.mock("@/lib/audit/log.server", () => ({ writeAudit: vi.fn() }));
 vi.mock("@/lib/crm.server", () => ({ logEvent: vi.fn() }));
 vi.mock("./decision.server", () => ({ decideNextStep: fake.decision }));
+vi.mock("@/lib/ai/gateway.server", () => ({
+  completeStructured: vi.fn(async () => ({
+    data: { mode: "auto", business_days: 2, hour: 10, reason: "Conversa encerrada" },
+  })),
+}));
 vi.mock("./learning.server", () => ({
   strategyPerformance: async () => [],
   describePerformance: () => "",
@@ -38,7 +44,9 @@ vi.mock("./return.server", async (original) => ({
   consultantNotes: async () => [],
   markHandoff: vi.fn(),
 }));
-vi.mock("./quality.server", () => ({ reviewMessage: () => ({ verdict: "accept" }) }));
+vi.mock("./quality.server", () => ({
+  reviewMessage: () => ({ verdict: "ok", reason: "ok", similarity: 0 }),
+}));
 vi.mock("@/lib/whatsapp/store.server", async (original) => ({
   ...(await original<typeof import("@/lib/whatsapp/store.server")>()),
   loadPrimaryConnection: async () => ({ status: "connected" }),
@@ -72,7 +80,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-03-09T12:00:00Z"));
   fixture = await testDatabase();
   await fixture.pg.exec(
-    `INSERT INTO contacts(id,user_id,name,is_archived)VALUES('${contact}','${user}','Teste',false); INSERT INTO opportunities(id,user_id,contact_id,status,next_action_description)VALUES('${opp}','${user}','${contact}','open','Tarefa manual'); INSERT INTO followup_flows(id,user_id,kind,is_active,name,window_start,window_end)VALUES('${flow}','${user}','smart',true,'Teste','09:00','19:00'); INSERT INTO smart_flow_configs(flow_id,user_id,autonomy,max_duration_days,min_hours_between_actions,max_actions_per_week,max_pressure,confidence_min,goal,allowed_strategies)VALUES('${flow}','${user}','auto',90,36,2,100,0.6,'Acompanhar', '["CHECK_IN"]'); INSERT INTO conversation_control(conversation_id,user_id,owner,next_responsible,context_version)VALUES('${conv}','${user}','ai','customer',1);`,
+    `INSERT INTO contacts(id,user_id,name,is_archived)VALUES('${contact}','${user}','Teste',false); INSERT INTO opportunities(id,user_id,contact_id,status,next_action_description)VALUES('${opp}','${user}','${contact}','open','Tarefa manual'); INSERT INTO followup_flows(id,user_id,kind,is_active,name,window_start,window_end)VALUES('${flow}','${user}','smart',true,'Teste','09:00','19:00'); INSERT INTO smart_flow_configs(flow_id,user_id,autonomy,max_duration_days,min_hours_between_actions,max_actions_per_week,max_pressure,confidence_min,goal,allowed_strategies)VALUES('${flow}','${user}','auto',90,36,2,100,0.6,'Acompanhar', '{CHECK_IN}'); INSERT INTO conversation_control(conversation_id,user_id,owner,next_responsible,context_version)VALUES('${conv}','${user}','ai','customer',1);`,
   );
   fake.policy = "allowed";
   fake.decision.mockResolvedValue({
@@ -848,6 +856,180 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     expect(await begin()).toEqual({ data: true, error: null });
     expect(await begin()).toEqual({ data: false, error: null });
     expect(await actionFor(runId)).toMatchObject({ message_id: prepared, send_state: "started" });
+  });
+
+  it("safe neutral post-quote does not require approval only for low framing confidence", async () => {
+    const { runId } = await start({ history: false });
+    fake.decision.mockResolvedValue({
+      action: "send",
+      message: "Olá! Posso ajudar na análise das opções de plano de saúde?",
+      strategy: "CHECK_IN",
+      waitHours: 0,
+      confidence: 0.1,
+      reason: "Follow-up neutro sem histórico",
+      nextResponsible: "customer",
+    });
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    expect(await evaluateSmartRun(db(), runId)).toBe("scheduled");
+    expect(await actionFor(runId)).toMatchObject({ requires_approval: false });
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("explicit approval satisfies the same reviewed legacy confidence/audio barriers", async () => {
+    const { runId } = await start();
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    await evaluateSmartRun(db(), runId);
+    const action = await actionFor(runId);
+    await fixture.pg.query("UPDATE followup_runs SET policy_key=NULL WHERE id=$1", [runId]);
+    await fixture.pg.query(
+      "UPDATE scheduled_actions SET status='needs_approval',requires_approval=true WHERE id=$1",
+      [action["id"]],
+    );
+    // Mantém a mesma versão de contexto da mensagem aprovada.
+    await fixture.pg.query(
+      "UPDATE conversation_control SET audio_context_unknown=true,confidence=0.1 WHERE conversation_id=$1",
+      [conv],
+    );
+    await approveSmartAction(db(), user, { actionId: String(action["id"]) });
+    expect(await smartPreSendCheck(db(), (await actionFor(runId)) as never)).toMatchObject({
+      allowed: true,
+      verdict: "send",
+    });
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { sentAt: "2026-03-08T13:00:00Z", expected: "scheduled" },
+    { sentAt: "2026-03-10T12:30:00Z", expected: "needs_approval" },
+  ])(
+    "only media received after activation can require review: $sentAt",
+    async ({ sentAt, expected }) => {
+      const { runId } = await start({ history: false });
+      await fixture.pg.query(
+        "INSERT INTO messages(id,user_id,conversation_id,contact_id,direction,message_type,status,sent_at,media_mime_type,metadata)VALUES($1,$2,$3,$4,'inbound','audio','received',$5,'audio/ogg',$6::jsonb)",
+        [
+          crypto.randomUUID(),
+          user,
+          conv,
+          contact,
+          sentAt,
+          JSON.stringify({ media_context: { status: "failed", reason: "sem leitura" } }),
+        ],
+      );
+      vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+      expect(await evaluateSmartRun(db(), runId)).toBe(expected);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("an elapsed customer commitment is not postponed by a new AI wait on every tick", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query(
+      "INSERT INTO commitments(user_id,conversation_id,contact_id,commitment_type,responsible,description,due_at,status)VALUES($1,$2,$3,'customer_callback','customer','Cliente responde até hoje','2026-03-10T12:00:00Z','pending')",
+      [user, conv, contact],
+    );
+    fake.decision.mockResolvedValue({
+      action: "wait",
+      message: null,
+      strategy: null,
+      waitHours: 48,
+      confidence: 0.9,
+      reason: "Esperar mais dois dias",
+      nextResponsible: "customer",
+    });
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    expect(await evaluateSmartRun(db(), runId)).toBe("scheduled");
+    expect((await actionFor(runId))["scheduled_for"]).toEqual(new Date("2026-03-10T13:00:00Z"));
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("old pending text is reevaluated once, never mass-approved or sent; manual pause stays paused", async () => {
+    const { runId } = await start({ history: false });
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    await evaluateSmartRun(db(), runId);
+    const action = await actionFor(runId);
+    await fixture.pg.query(
+      "UPDATE scheduled_actions SET status='needs_approval',requires_approval=true,updated_at='2026-03-01T13:00:00Z' WHERE id=$1",
+      [action["id"]],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 1 });
+    expect((await actionFor(runId))["status"]).toBe("stale");
+    expect((await runFor(runId))["next_evaluation_at"]).not.toBeNull();
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 0 });
+
+    await controlPostQuote(db(), user, { runId, command: "pause" });
+    await fixture.pg.query(
+      "INSERT INTO scheduled_actions(id,user_id,conversation_id,flow_run_id,status,smart_strategy,updated_at)VALUES($1,$2,$3,$4,'needs_approval','CHECK_IN','2026-03-01T13:00:00Z')",
+      [crypto.randomUUID(), user, conv, runId],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 0 });
+    expect((await runFor(runId))["status"]).toBe("paused");
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("also reevaluates an old active legacy Smart draft without sending it", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query("UPDATE followup_runs SET policy_key=NULL WHERE id=$1", [runId]);
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    await evaluateSmartRun(db(), runId);
+    const action = await actionFor(runId);
+    await fixture.pg.query(
+      "UPDATE scheduled_actions SET status='needs_approval',updated_at='2026-03-01T13:00:00Z' WHERE id=$1",
+      [action["id"]],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({ recovered: 1 });
+    expect((await actionFor(runId))["status"]).toBe("stale");
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("recovery never invalidates or retries an uncertain attempt", async () => {
+    const { runId } = await start({ history: false });
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    await evaluateSmartRun(db(), runId);
+    const action = await actionFor(runId);
+    await fixture.pg.query(
+      "UPDATE scheduled_actions SET status='blocked',send_state='uncertain',send_started_at='2026-03-01T13:00:00Z',updated_at='2026-03-01T13:00:00Z' WHERE id=$1",
+      [action["id"]],
+    );
+    expect(await recoverStaleSmartActions(db(), 5)).toMatchObject({
+      recovered: 0,
+      skipped_uncertain: 1,
+    });
+    expect((await actionFor(runId))["status"]).toBe("blocked");
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("a greeting after human service gets a conservative contextual return instead of an orphan hold", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query("UPDATE followup_runs SET smart_state='human_active' WHERE id=$1", [
+      runId,
+    ]);
+    await patchControl(db(), conv, {
+      owner: "human",
+      handoff_at: "2026-03-09T12:00:00Z",
+      last_human_message_at: "2026-03-09T12:00:00Z",
+      last_inbound_at: "2026-03-09T12:05:00Z",
+      return_check_at: "2026-03-09T12:00:00Z",
+    });
+    await fixture.pg.query(
+      "INSERT INTO messages(id,user_id,conversation_id,contact_id,direction,message_type,status,text_content,sent_at)VALUES($1,$2,$3,$4,'inbound','text','received','bom dia','2026-03-09T12:05:00Z')",
+      [crypto.randomUUID(), user, conv, contact],
+    );
+    expect(
+      await computeReturnPlan(
+        db(),
+        (await loadControl(db(), conv))!,
+        new Date("2026-03-09T12:30:00Z"),
+      ),
+    ).toBe("planned_auto");
+    const planned = (await loadControl(db(), conv))!;
+    expect(planned.return_at).not.toBeNull();
+    expect(planned.next_responsible).toBe("system");
+    expect(
+      await applyReturn(db(), planned, { mode: "auto", source: "ai", waiveCooldown: false }),
+    ).toBe(1);
+    expect((await runFor(runId))["status"]).toBe("active");
+    expect(fake.send).not.toHaveBeenCalled();
   });
 
   it("proved failure stays visible with reason and next attempt", async () => {

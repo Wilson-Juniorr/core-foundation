@@ -27,16 +27,18 @@ export async function testDatabase() {
                 ? name?.includes("confidence") || name?.includes("value")
                   ? "numeric"
                   : "integer"
-                : type.startsWith("boolean")
-                  ? "boolean"
-                  : name?.endsWith("_at") ||
-                      name?.endsWith("_until") ||
-                      name === "scheduled_for" ||
-                      name === "contact_not_before"
-                    ? "timestamptz"
-                    : table === "followup_runs" && name === "status"
-                      ? "public.followup_run_status"
-                      : "text";
+                : type.startsWith("string[]")
+                  ? "text[]"
+                  : type.startsWith("boolean")
+                    ? "boolean"
+                    : name?.endsWith("_at") ||
+                        name?.endsWith("_until") ||
+                        name === "scheduled_for" ||
+                        name === "contact_not_before"
+                      ? "timestamptz"
+                      : table === "followup_runs" && name === "status"
+                        ? "public.followup_run_status"
+                        : "text";
       const defaults =
         name === "id"
           ? " DEFAULT gen_random_uuid() PRIMARY KEY"
@@ -57,6 +59,8 @@ export async function testDatabase() {
   const functions = sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION"));
   await pg.exec(functions);
   await pg.exec(readFileSync("drizzle/migrations/0006_post_quote_late_receipt.sql", "utf8"));
+  // A cadeia final também aplica o registro 0010, hoje idêntico à 0006.
+  await pg.exec(readFileSync("drizzle/migrations/0010_post_quote_late_receipt.sql", "utf8"));
   await pg.exec("ALTER TABLE followup_runs DROP COLUMN post_quote_context_note");
   await pg.exec(readFileSync("drizzle/migrations/0007_post_quote_history_context.sql", "utf8"));
   await pg.exec("ALTER TABLE scheduled_actions DROP COLUMN dispatch_approved_at");
@@ -107,6 +111,13 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     if (this.table === "followup_runs" && k === "followup_flows.kind") {
       this.filters.push(
         `EXISTS (SELECT 1 FROM followup_flows AS flow WHERE flow.id = followup_runs.flow_id AND flow.kind = ${this.param(v)})`,
+      );
+      return this;
+    }
+    if (this.table === "scheduled_actions" && k.startsWith("followup_runs.")) {
+      const column = k.split(".")[1];
+      this.filters.push(
+        `EXISTS (SELECT 1 FROM followup_runs AS run WHERE run.id = scheduled_actions.flow_run_id AND run.${column} = ${this.param(v)})`,
       );
       return this;
     }

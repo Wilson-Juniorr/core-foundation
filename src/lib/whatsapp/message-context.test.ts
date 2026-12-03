@@ -32,6 +32,37 @@ describe("contexto de mídia", () => {
     expect(messageContextText(failed)).toContain("Mídia não compreendida");
   });
 
+  it("não apresenta falha como conteúdo lido e explica leitura parcial", () => {
+    const failed = {
+      ...pdf,
+      metadata: {
+        media_context: {
+          status: "failed",
+          reason: "Arquivo indisponível",
+          analysis_acknowledged: true,
+          content_understood: false,
+        },
+      },
+    };
+    const text = messageContextText(failed)!;
+    expect(text).toContain("Segue a cotação");
+    expect(text).toContain("Arquivo indisponível");
+    expect(text).not.toContain("Conteúdo extraído");
+
+    const partial = {
+      ...pdf,
+      metadata: {
+        media_context: {
+          status: "partial",
+          text: "Somente a primeira página",
+          reason: "Página 2 ilegível",
+        },
+      },
+    };
+    expect(messageContextText(partial)).toContain("Leitura parcial de PDF");
+    expect(messageContextText(partial)).toContain("Página 2 ilegível");
+  });
+
   it("aproveita a transcrição antiga do áudio sem repetir o texto", () => {
     const message = {
       ...pdf,

@@ -197,6 +197,10 @@ export async function activatePostQuote(
     });
     flowId = saved.flowId;
   }
+  // O fluxo dedicado é automático; "me mostrar antes" permanece na conversa
+  // (force_approval_next) e não deve virar aprovação recorrente de toda mensagem.
+  await db.from("smart_flow_configs").update({ autonomy: "auto" }).eq("flow_id", flowId);
+
   const { startSmartFlow } = await import("./engine.server");
   const result = await startSmartFlow(db, userId, {
     flowId,
@@ -205,6 +209,36 @@ export async function activatePostQuote(
     opportunityId,
     policyKey: POST_QUOTE_POLICY,
     ...(contextNote ? { postQuoteContextNote: contextNote } : {}),
+  });
+  const { data: activatedRun } = await db
+    .from("followup_runs")
+    .select("status,next_contact_at,next_contact_reason,next_contact_responsible")
+    .eq("id", result.runId)
+    .single();
+  await db.from("automation_decisions").insert({
+    user_id: userId,
+    contact_id: contactId,
+    conversation_id: conversationId,
+    opportunity_id: opportunityId,
+    flow_run_id: result.runId,
+    decision: "allowed",
+    reason: "Pós-cotação ativado; próxima data e responsável registrados.",
+    rules: {
+      first_contact_min_hours: 24,
+      first_contact_hour: "10:00",
+      timezone: "America/Sao_Paulo",
+    },
+    context: {
+      run_status: activatedRun?.status,
+      next_contact_at: activatedRun?.next_contact_at,
+      next_contact_reason: activatedRun?.next_contact_reason,
+      next_contact_responsible: activatedRun?.next_contact_responsible,
+      history: contextNote
+        ? "consultant_summary"
+        : hasPostQuoteHistory(messages)
+          ? "available"
+          : "partial_or_absent",
+    },
   });
   await enqueuePostQuoteHistory(db, scope);
   return { status: "activated" as const, contextNote: Boolean(contextNote), imported, ...result };

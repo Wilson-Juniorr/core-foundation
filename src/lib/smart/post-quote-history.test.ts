@@ -26,7 +26,7 @@ const message = {
   media_mime_type: null,
   media_filename: null,
   text_content: "Segue a cotação da Porto.",
-  metadata: null,
+  metadata: {},
   status: "sent",
   sent_at: "2026-11-10T16:00:00Z",
   id: "message",

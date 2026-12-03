@@ -12,6 +12,7 @@ import { loadPostQuoteMessages } from "./post-quote-history.server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { nextSilenceContact, POST_QUOTE_FLOW_NAME, POST_QUOTE_POLICY } from "./post-quote-cadence";
+import { standardPostQuoteDecision } from "./post-quote-standard";
 import type { Database } from "@/integrations/supabase/types";
 import { writeAudit } from "@/lib/audit/log.server";
 import { logEvent } from "@/lib/crm.server";
@@ -194,6 +195,7 @@ export async function startSmartFlow(
       contact_id: input.contactId,
       conversation_id: input.conversationId,
       opportunity_id: input.opportunityId ?? null,
+      started_at: now.toISOString(),
       status: postQuote && humanPending ? "paused" : "active",
       smart_state: postQuote && humanPending ? "needs_human" : "evaluating",
       deadline_at: postQuote ? null : deadline.toISOString(),
@@ -414,7 +416,18 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
   if (run.status !== "active") return `skipped_${run.status}`;
 
   const config = await loadConfig(db, run.flow_id);
-  if (!config) return "no_config";
+  if (!config) {
+    await db
+      .from("followup_runs")
+      .update({
+        smart_state: "blocked",
+        next_contact_reason: "Configuração inteligente ausente; revise o fluxo antes de enviar.",
+        next_contact_responsible: "human",
+        next_evaluation_at: new Date(Date.now() + HOUR_MS).toISOString(),
+      })
+      .eq("id", run.id);
+    return "no_config";
+  }
 
   const now = new Date();
   const earlySettings = await loadSettings(db, run.user_id);
@@ -527,11 +540,17 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
   // Já existe ação pendente para esta conversa: não empilhamos automações.
   const { data: existing } = await db
     .from("scheduled_actions")
-    .select("id")
+    .select("id,flow_run_id,send_state")
     .eq("conversation_id", run.conversation_id)
-    .in("status", ["scheduled", "processing", "needs_approval", "blocked"])
-    .limit(1);
-  if ((existing ?? []).length > 0) return "action_pending";
+    .in("status", ["scheduled", "processing", "needs_approval", "blocked"]);
+  // Uma tentativa incerta, mesmo de um ciclo anterior, sempre bloqueia novos
+  // envios. Rascunhos de runs encerrados não devem paralisar o ciclo atual.
+  if (
+    (existing ?? []).some(
+      (action) => action.flow_run_id === run.id || action.send_state === "uncertain",
+    )
+  )
+    return "action_pending";
 
   const control = await ensureControl(db, run.user_id, run.conversation_id);
   const pressure = await refreshPressure(db, run.user_id, run.conversation_id);
@@ -575,6 +594,15 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
 
   const commitments = await pendingCommitments(db, run.conversation_id);
   const commitmentDeadline = blockingDeadline(commitments, now);
+  const dueCustomerCommitment = commitments
+    .filter((item) => {
+      if (item.responsible === "human") return false;
+      const at = item.due_at ?? item.due_window_end;
+      return at && Number.isFinite(Date.parse(at)) && Date.parse(at) <= now.getTime();
+    })
+    .sort((a, b) =>
+      (b.due_at ?? b.due_window_end ?? "").localeCompare(a.due_at ?? a.due_window_end ?? ""),
+    )[0];
   const humanCommitment = commitments.find(
     (item) => item.responsible === "human" && item.commitment_type !== "requested_callback",
   );
@@ -693,6 +721,9 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     .filter(
       (message) =>
         (!postQuote || message.direction === "inbound") &&
+        // Histórico anterior à ativação pode estar incompleto: ele informa,
+        // mas não bloqueia uma mensagem neutra. Só mídia nova exige leitura.
+        (!postQuote || Date.parse(message.sent_at) >= Date.parse(run.started_at)) &&
         message.status !== "pending" &&
         message.status !== "failed",
     )
@@ -766,7 +797,7 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
   const { consultantNotes } = await import("./return.server");
   const notes = await consultantNotes(db, run.conversation_id);
 
-  const decision = await decideNextStep(db, {
+  let decision = await decideNextStep(db, {
     consultantNotes: notes,
     postQuoteContact: postQuote ? cadence?.contact : undefined,
     postQuoteContextNote: postQuote ? run.post_quote_context_note : null,
@@ -801,6 +832,18 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     rankedStrategies: rankStrategies(allowedStrategies, performance),
     timingNote: timing.preferredHour !== null ? timing.reason : null,
   });
+
+  // Um prazo vencido não vira uma nova espera relativa a cada tick. Somente
+  // uma decisão de risco continua com o consultor; a espera vira retomada neutra.
+  if (postQuote && dueCustomerCommitment && decision.action === "wait") {
+    decision = {
+      ...standardPostQuoteDecision(
+        { postQuoteContact: cadence?.contact },
+        allowedStrategies as SmartStrategy[],
+      ),
+      reason: `Prazo combinado pelo cliente vencido; retomada neutra sem adiar o compromisso novamente.`,
+    };
+  }
 
   const currentControl = await loadControl(db, run.conversation_id);
   if (currentControl?.context_version !== control.context_version) {
@@ -882,6 +925,8 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
       .map((item) => item.text_content as string),
     memorySummary: memory?.current_summary ?? null,
     sensitivePhase: Boolean(phase),
+    neutralFollowUp: postQuote,
+    contextNote: postQuote ? run.post_quote_context_note : null,
   });
 
   if (quality.verdict === "reject") {
@@ -934,15 +979,23 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
         : null;
   const strategy = forcedStrategy ?? decision.strategy;
 
-  // Recuperação de objeção, declínio e mensagens de qualidade duvidosa
-  // nunca saem sem você ver.
-  const needsApproval =
-    Boolean(forcedStrategy) ||
-    mediaNeedsReview ||
-    control.force_approval_next ||
-    config.autonomy !== "auto" ||
-    quality.verdict === "review" ||
-    decision.confidence < Number(config.confidence_min);
+  // Recuperação de objeção, declínio, mídia nova ilegível, qualidade duvidosa
+  // e a escolha explícita "me mostrar antes" continuam exigindo revisão.
+  // Histórico ausente/parcial e baixa confiança de enquadramento não podem
+  // transformar todo follow-up neutro do pós-cotação em aprovação recorrente.
+  const neutralAutomatic =
+    postQuote && !forcedStrategy && !mediaNeedsReview && quality.verdict === "ok";
+  const approvalReasons = [
+    forcedStrategy ? "fase sensível" : null,
+    mediaNeedsReview ? "mídia nova sem leitura completa" : null,
+    control.force_approval_next ? "você pediu para revisar a próxima" : null,
+    quality.verdict === "review" ? quality.reason : null,
+    !neutralAutomatic && config.autonomy !== "auto" ? "autonomia do fluxo" : null,
+    !neutralAutomatic && decision.confidence < Number(config.confidence_min)
+      ? "confiança abaixo do mínimo"
+      : null,
+  ].filter((reason): reason is string => Boolean(reason));
+  const needsApproval = approvalReasons.length > 0;
 
   const { data: actionId, error } = await db.rpc("schedule_smart_action", {
     p_action: {
@@ -970,8 +1023,8 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
         .map((m) => m.id),
       logical_contact: postQuote ? (cadence?.contact ?? null) : null,
       decision_reason:
-        quality.verdict === "review"
-          ? `${decision.reason} | Revisão: ${quality.reason}`
+        approvalReasons.length > 0
+          ? `${decision.reason} | Aprovação: ${approvalReasons.join("; ")}`
           : decision.reason,
 
       requires_approval: needsApproval,
@@ -1245,6 +1298,8 @@ export async function smartPreSendCheck(db: Admin, action: ActionRow): Promise<S
     requiresApproval: Boolean(action.requires_approval),
     confidence: control?.confidence != null ? Number(control.confidence) : null,
     confidenceMin: config?.confidence_min != null ? Number(config.confidence_min) : 0.6,
+    approvedAt: action.dispatch_approved_at ? new Date(action.dispatch_approved_at) : null,
+    postQuote: run?.policy_key === POST_QUOTE_POLICY,
   });
 
   if (decision.verdict === "send") {
@@ -1313,6 +1368,15 @@ export async function smartPreSendCheck(db: Admin, action: ActionRow): Promise<S
         next_evaluation_at: (
           decision.deferUntil ?? new Date(now.getTime() + 6 * HOUR_MS)
         ).toISOString(),
+        ...(run?.policy_key === POST_QUOTE_POLICY
+          ? {
+              next_contact_reason: decision.reason,
+              next_contact_responsible:
+                decision.verdict === "approval" || decision.verdict === "cancel"
+                  ? "human"
+                  : "system",
+            }
+          : {}),
       })
       .eq("id", action.flow_run_id);
   }

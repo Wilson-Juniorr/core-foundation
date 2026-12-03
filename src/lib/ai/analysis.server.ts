@@ -282,7 +282,9 @@ export async function analyzeContact(
     "",
     fresh.length > 0 ? "MENSAGENS NOVAS (analisar):" : "",
     fresh.length > 0 ? renderMessages(fresh) : "",
-    olderMedia.length > 0 ? "MÍDIAS DO HISTÓRICO LIDAS NESTE CICLO:" : "",
+    olderMedia.length > 0
+      ? "ANEXOS PROCESSADOS NESTE CICLO — confira o status de cada leitura; failed não foi compreendido:"
+      : "",
     renderMessages(olderMedia),
   ].join("\n");
 

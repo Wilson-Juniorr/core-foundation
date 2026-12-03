@@ -147,7 +147,7 @@ export async function refreshPressure(
     .from("conversation_control")
     .update({
       pressure_score: pressure.score,
-      pressure_factors: pressure.factors as unknown as Json,
+      pressure_factors: pressure.factors as unknown as NonNullable<Json>,
     })
     .eq("conversation_id", conversationId);
 
@@ -196,8 +196,9 @@ export async function registerHumanIntervention(
       last_error: "human_intervention",
     })
     .eq("conversation_id", input.conversationId)
-    .in("status", ["scheduled", "needs_approval"])
+    .in("status", ["scheduled", "needs_approval", "blocked"])
     .not("smart_strategy", "is", null)
+    .or("send_state.is.null,send_state.neq.uncertain")
     .select("id");
 
   // Smart runs entram em modo observação; o clássico segue intacto.

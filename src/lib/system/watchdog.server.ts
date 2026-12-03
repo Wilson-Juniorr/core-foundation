@@ -43,7 +43,7 @@ async function writeHealth(
 
   await db
     .from("whatsapp_connections")
-    .update({ ...patch, metadata: metadata as Json })
+    .update({ ...patch, metadata: metadata as NonNullable<Json> })
     .eq("id", connection.id);
 }
 

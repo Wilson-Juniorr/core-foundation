@@ -36,6 +36,7 @@ const spFormat = new Intl.DateTimeFormat("pt-BR", {
 });
 const formatDateTime = (value: string) => spFormat.format(new Date(value)).replace(", ", " às ");
 import { localInstant } from "@/lib/smart/post-quote-cadence";
+import { postQuoteOperationalView } from "@/lib/smart/post-quote-view";
 export function PostQuotePanel({
   contactId,
   opportunities,
@@ -70,7 +71,7 @@ export function PostQuotePanel({
   const [at, setAt] = useState("");
   const [rescheduling, setRescheduling] = useState(false);
   const run = query.data?.run,
-    action = query.data?.action;
+    action = query.data?.action ?? null;
   const invalidate = () => {
     client.invalidateQueries({ queryKey: ["post-quote"] });
     client.invalidateQueries({ queryKey: ["contacts"] });
@@ -154,16 +155,22 @@ export function PostQuotePanel({
   const historyInput = historyOpportunityId
     ? { opportunityId: historyOpportunityId, ...(needsRecovery ? { recoverRunId: run.id } : {}) }
     : null;
-  const status =
-    run?.status === "active"
-      ? "Ativo"
-      : run?.status === "paused"
-        ? "Pausado"
-        : run?.status === "completed"
-          ? "Ciclo concluído"
-          : run
-            ? "Encerrado"
-            : "Não ativado";
+  const status = query.isPending
+    ? "Carregando"
+    : query.isError
+      ? "Indisponível"
+      : run?.status === "active"
+        ? "Ativo"
+        : run?.status === "paused"
+          ? "Pausado"
+          : run?.status === "completed"
+            ? "Ciclo concluído"
+            : run
+              ? "Encerrado"
+              : "Não ativado";
+  const operational = run
+    ? postQuoteOperationalView({ run, action, reviews: reviews.length })
+    : null;
   return (
     <section className="space-y-4 border-y py-6" aria-label="Pós-cotação">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -176,7 +183,7 @@ export function PostQuotePanel({
       {query.isError && (
         <p className="text-sm text-destructive">Não foi possível consultar o acompanhamento.</p>
       )}
-      {!live && openOpportunities.length === 0 && (
+      {!query.isPending && !query.isError && !live && openOpportunities.length === 0 && (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
             {opportunities.length === 0
@@ -189,7 +196,7 @@ export function PostQuotePanel({
           </Button>
         </div>
       )}
-      {!live && openOpportunities.length > 0 && (
+      {!query.isPending && !query.isError && !live && openOpportunities.length > 0 && (
         <div className="flex flex-wrap gap-3">
           <Select
             value={selectedOpportunity?.id ?? ""}
@@ -262,35 +269,32 @@ export function PostQuotePanel({
           </Button>
         </div>
       )}
-      {run && (
+      {run && operational && (
         <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <p className="text-muted-foreground">Próxima ação · São Paulo</p>
-            <p>
-              {needsRecovery
-                ? "Envio suspenso · aguardando contexto"
-                : action?.scheduled_for
-                  ? formatDateTime(action.scheduled_for)
-                  : run.next_contact_at
-                    ? formatDateTime(run.next_contact_at)
-                    : "Sem envio programado"}
-            </p>
+            <p className="text-muted-foreground">Próxima ação</p>
+            <p>{needsRecovery ? "Reavaliar com o contexto disponível" : operational.nextAction}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">Quem precisa agir</p>
+            <p className="text-muted-foreground">Quando · São Paulo</p>
+            <p>{operational.nextAt ? formatDateTime(operational.nextAt) : "Sem data programada"}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Responsável</p>
+            <p>{operational.responsible}</p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Último contato aceito</p>
             <p>
-              {action?.send_state === "uncertain"
-                ? "Você · confirmação de envio pendente"
-                : reviews.length > 0
-                  ? "Você · revisão de data"
-                  : run.next_contact_responsible === "human"
-                    ? "Você"
-                    : run.next_contact_responsible === "none"
-                      ? "Ninguém"
-                      : "Agente"}
+              {operational.lastAcceptedAt
+                ? formatDateTime(operational.lastAcceptedAt)
+                : "Nenhum contato aceito neste ciclo"}
             </p>
           </div>
-          <p className="sm:col-span-2">{action?.decision_reason ?? run.next_contact_reason}</p>
+          <div className="sm:col-span-2">
+            <p className="text-muted-foreground">Motivo da espera</p>
+            <p>{operational.reason}</p>
+          </div>
           {action?.content && (
             <p className="whitespace-pre-wrap border-l-2 pl-3 sm:col-span-2">{action.content}</p>
           )}
@@ -343,7 +347,7 @@ export function PostQuotePanel({
                 settle.mutate({ kind: "uncertain", actionId: action.id, outcome: "delivered" })
               }
             >
-              Chegou ao cliente
+              Vejo a mensagem como enviada
             </Button>
             <Button
               size="sm"

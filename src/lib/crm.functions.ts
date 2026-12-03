@@ -25,6 +25,7 @@ import type {
 } from "./crm.types";
 
 import { isPostSaleStage } from "./domain/post-sale";
+import { contactSearchFilter } from "./domain/contact-search";
 import type { ExtractedContact } from "./crm/contact-vision.server";
 
 export const listContacts = createServerFn({ method: "GET" })
@@ -39,8 +40,8 @@ export const listContacts = createServerFn({ method: "GET" })
     if (!data.includeArchived) query = query.eq("is_archived", false);
 
     if (data.search) {
-      const term = `%${data.search}%`;
-      query = query.or(`name.ilike.${term},phone.ilike.${term},email.ilike.${term}`);
+      const filter = contactSearchFilter(data.search);
+      if (filter) query = query.or(filter);
     }
 
     const { data: rows, error } = await query;
@@ -108,9 +109,12 @@ export const getContactSignals = createServerFn({ method: "GET" })
     const [runsResult, blockedResult, inboundResult] = await Promise.all([
       context.supabase
         .from("followup_runs")
-        .select("contact_id, status")
+        .select(
+          "id, contact_id, conversation_id, status, policy_key, next_contact_at, next_contact_reason, next_contact_responsible, last_contact_accepted_at, created_at",
+        )
         .in("contact_id", ids)
-        .in("status", ["active", "paused"]),
+        .in("status", ["active", "paused"])
+        .order("created_at", { ascending: false }),
       context.supabase
         .from("scheduled_actions")
         .select("contact_id")
@@ -124,11 +128,46 @@ export const getContactSignals = createServerFn({ method: "GET" })
         .order("sent_at", { ascending: false })
         .limit(500),
     ]);
+    if (runsResult.error) throw new Error(runsResult.error.message);
+    if (blockedResult.error) throw new Error(blockedResult.error.message);
+    if (inboundResult.error) throw new Error(inboundResult.error.message);
+
+    const postQuoteRuns = (runsResult.data ?? []).filter(
+      (run) => run.policy_key === "post_quote_v1",
+    );
+    const runIds = postQuoteRuns.map((run) => run.id);
+    const conversationIds = [...new Set(postQuoteRuns.map((run) => run.conversation_id))];
+    const [actionsResult, reviewsResult] = await Promise.all([
+      runIds.length
+        ? context.supabase
+            .from("scheduled_actions")
+            .select("flow_run_id,status,scheduled_for,decision_reason,send_state,last_error")
+            .in("flow_run_id", runIds)
+            .in("status", ["scheduled", "blocked", "needs_approval", "processing"])
+            .order("scheduled_for", { ascending: true })
+        : Promise.resolve({ data: [], error: null }),
+      conversationIds.length
+        ? context.supabase
+            .from("commitments")
+            .select("conversation_id")
+            .in("conversation_id", conversationIds)
+            .eq("commitment_type", "date_review")
+            .eq("status", "pending")
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (actionsResult.error) throw new Error(actionsResult.error.message);
+    if (reviewsResult.error) throw new Error(reviewsResult.error.message);
 
     const signals = new Map<string, ContactSignal>(
       ids.map((id) => [
         id,
-        { contact_id: id, followup_status: null, blocked_actions: 0, last_inbound_at: null },
+        {
+          contact_id: id,
+          followup_status: null,
+          blocked_actions: 0,
+          last_inbound_at: null,
+          post_quote: null,
+        },
       ]),
     );
 
@@ -140,6 +179,22 @@ export const getContactSignals = createServerFn({ method: "GET" })
       if (signal.followup_status !== "active") {
         signal.followup_status = run.status === "active" ? "active" : "paused";
       }
+    }
+
+    const selectedRuns = new Map<string, (typeof postQuoteRuns)[number]>();
+    for (const run of postQuoteRuns) {
+      const current = selectedRuns.get(run.contact_id);
+      if (!current || (current.status !== "active" && run.status === "active"))
+        selectedRuns.set(run.contact_id, run);
+    }
+    for (const [contactId, run] of selectedRuns) {
+      const signal = signals.get(contactId);
+      if (!signal) continue;
+      const action = (actionsResult.data ?? []).find((item) => item.flow_run_id === run.id) ?? null;
+      const reviews = (reviewsResult.data ?? []).filter(
+        (item) => item.conversation_id === run.conversation_id,
+      ).length;
+      signal.post_quote = { run, action, reviews };
     }
 
     for (const action of blockedResult.data ?? []) {

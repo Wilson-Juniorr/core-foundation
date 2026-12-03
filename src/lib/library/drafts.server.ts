@@ -36,7 +36,7 @@ export function mapDraft(row: DraftRow): MessageDraft {
     is_preview: row.is_preview,
     model: row.model,
     prompt_version: row.prompt_version,
-    context_snapshot: (row.context_snapshot as GenerationContextSnapshot | null) ?? null,
+    context_snapshot: (row.context_snapshot as unknown as GenerationContextSnapshot | null) ?? null,
     rejection_reason: row.rejection_reason,
     created_at: row.created_at,
     approved_at: row.approved_at,

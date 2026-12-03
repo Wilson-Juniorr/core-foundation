@@ -22,6 +22,7 @@ import {
   alignToBusinessWindow,
   businessDaysAt,
   decideReturn,
+  isPassiveCustomerMessage,
   isSensitiveKind,
   RETURN_MODE_LABELS,
   zonedDateTime,
@@ -89,16 +90,16 @@ export async function markHandoff(
     .eq("conversation_id", input.conversationId);
 }
 
-/** Cliente escreveu enquanto a conversa está com você: nada volta até você responder. */
+/** Reavalia a resposta: pergunta real continua com você; saudação pode ter retorno contextual. */
 export async function holdForCustomer(db: Admin, conversationId: string): Promise<void> {
   await db
     .from("conversation_control")
     .update({
       return_mode: "hold",
       return_at: null,
-      return_reason: "O cliente está esperando a sua resposta.",
+      return_reason: "Reavaliando se o cliente espera resposta ou se a conversa terminou.",
       return_source: "rule",
-      return_check_at: null,
+      return_check_at: new Date(Date.now() + RETURN_CHECK_DEBOUNCE_MIN * 60_000).toISOString(),
     })
     .eq("conversation_id", conversationId)
     .eq("owner", "human");
@@ -128,8 +129,9 @@ export async function pauseSmartRuns(
     .from("scheduled_actions")
     .update({ status: "stale", decision_reason: reason, last_error: "handoff" })
     .eq("conversation_id", conversationId)
-    .in("status", ["scheduled", "needs_approval"])
-    .not("smart_strategy", "is", null);
+    .in("status", ["scheduled", "needs_approval", "blocked"])
+    .not("smart_strategy", "is", null)
+    .or("send_state.is.null,send_state.neq.uncertain");
 
   return (runs ?? []).length;
 }
@@ -147,7 +149,9 @@ async function resumableRuns(db: Admin, conversationId: string, manually = false
   return (data ?? []).filter((run) =>
     isPostQuoteManuallyPaused(run)
       ? manually
-      : run.status === "active" || RESUMABLE_SMART_STATES.includes(run.smart_state ?? ""),
+      : run.status === "active" ||
+        RESUMABLE_SMART_STATES.includes(run.smart_state ?? "") ||
+        (run.policy_key === POST_QUOTE_POLICY && run.smart_state === "waiting_decision"),
   );
 }
 
@@ -271,6 +275,10 @@ async function aiReturnProposal(
     const days = Math.max(1, Math.min(10, Math.round(Number(data.business_days) || 2)));
     const hour = Math.max(9, Math.min(18, Math.round(Number(data.hour) || 10)));
     const needsReview = (messages ?? []).some((item) => {
+      // Mídia antiga pode enriquecer o histórico, mas não exige revisão para
+      // sempre. Só anexos recebidos depois da saída do agente são bloqueantes.
+      if (control.handoff_at && Date.parse(item.sent_at) < Date.parse(control.handoff_at))
+        return false;
       const status = messageMediaStatus(item);
       return status !== null && status !== "ready";
     });
@@ -297,6 +305,19 @@ async function latestReturnInstruction(db: Admin, conversationId: string) {
   return data;
 }
 
+async function latestCustomerText(db: Admin, conversationId: string) {
+  const { data } = await db
+    .from("messages")
+    .select("text_content")
+    .eq("conversation_id", conversationId)
+    .eq("direction", "inbound")
+    .order("sent_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.text_content ?? null;
+}
+
 /** Analisa uma conversa que está com você e grava o plano de volta. */
 export async function computeReturnPlan(db: Admin, control: ControlRow, now = new Date()) {
   const runs = await resumableRuns(db, control.conversation_id);
@@ -309,14 +330,17 @@ export async function computeReturnPlan(db: Admin, control: ControlRow, now = ne
   }
 
   const instruction = await latestReturnInstruction(db, control.conversation_id);
-  const { data: promise } = await db
-    .from("commitments")
-    .select("description, due_at")
-    .eq("conversation_id", control.conversation_id)
-    .eq("responsible", "human")
-    .eq("status", "pending")
-    .limit(1)
-    .maybeSingle();
+  const [{ data: promise }, lastInboundText] = await Promise.all([
+    db
+      .from("commitments")
+      .select("description, due_at")
+      .eq("conversation_id", control.conversation_id)
+      .eq("responsible", "human")
+      .eq("status", "pending")
+      .limit(1)
+      .maybeSingle(),
+    latestCustomerText(db, control.conversation_id),
+  ]);
 
   const input = {
     now,
@@ -324,6 +348,7 @@ export async function computeReturnPlan(db: Admin, control: ControlRow, now = ne
     sensitiveSinceHandoff: control.sensitive_since_handoff,
     lastInboundAt: control.last_inbound_at ? new Date(control.last_inbound_at) : null,
     lastHumanAt: control.last_human_message_at ? new Date(control.last_human_message_at) : null,
+    lastInboundText,
     pendingHumanPromise: promise
       ? {
           description: promise.description,
@@ -355,6 +380,8 @@ export async function computeReturnPlan(db: Admin, control: ControlRow, now = ne
       return_reason: decision.reason,
       return_source: decision.source,
       return_check_at: null,
+      next_responsible: decision.mode === "hold" ? "human" : "system",
+      next_responsible_reason: decision.reason,
     })
     .eq("conversation_id", control.conversation_id);
 
@@ -522,8 +549,11 @@ export async function processReturns(
     const inbound = control.last_inbound_at ? new Date(control.last_inbound_at) : null;
     const human = control.last_human_message_at ? new Date(control.last_human_message_at) : null;
     if (inbound && (!human || inbound > human) && control.return_source !== "instruction") {
-      await holdForCustomer(db, control.conversation_id);
-      continue;
+      const lastInboundText = await latestCustomerText(db, control.conversation_id);
+      if (!isPassiveCustomerMessage(lastInboundText)) {
+        await holdForCustomer(db, control.conversation_id);
+        continue;
+      }
     }
     const count = await applyReturn(db, control, {
       mode: control.return_mode as "auto" | "confirm",

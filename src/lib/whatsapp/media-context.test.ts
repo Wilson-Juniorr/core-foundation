@@ -156,6 +156,10 @@ describe("leitura de mídia na fila de análise", () => {
     expect(gateway).toHaveBeenCalledTimes(sample.attachment ? 1 : 0);
     expect(messageMetadata(row.metadata)["source"]).toBe("manual");
     await markMediaAnalyzed(db, "user", batch.messages);
+    expect(getMediaContext(row.metadata)).toMatchObject({
+      analysis_acknowledged: true,
+      content_understood: true,
+    });
     expect(await readContactMedia(db, scope)).toEqual({ messages: [], hasMore: false });
   });
 });

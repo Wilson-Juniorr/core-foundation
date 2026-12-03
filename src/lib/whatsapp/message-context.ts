@@ -6,6 +6,11 @@ export type MessageMediaContext = {
   reason?: string;
   claim?: string;
   claimed_at?: string;
+  /** A análise reconheceu o anexo; não significa que conseguiu lê-lo. */
+  analysis_acknowledged?: boolean;
+  /** Só é verdadeiro quando houve algum conteúdo extraído (total ou parcial). */
+  content_understood?: boolean;
+  /** Legado: acknowledgements antigos; não usar como sinônimo de leitura. */
   in_memory?: boolean;
 };
 
@@ -50,6 +55,8 @@ export function getMediaContext(metadata: Json | null | undefined): MessageMedia
     ...(typeof state["reason"] === "string" ? { reason: state["reason"] } : {}),
     ...(typeof state["claim"] === "string" ? { claim: state["claim"] } : {}),
     ...(typeof state["claimed_at"] === "string" ? { claimed_at: state["claimed_at"] } : {}),
+    ...(state["analysis_acknowledged"] === true ? { analysis_acknowledged: true } : {}),
+    ...(state["content_understood"] === true ? { content_understood: true } : {}),
     ...(state["in_memory"] === true ? { in_memory: true } : {}),
   };
 }
@@ -68,17 +75,18 @@ export function messageContextText(
   if (!context && kind === "audio" && caption && metadata["transcript_source"] === "ai")
     return caption;
   const parts = [caption];
+  const label = kind === "audio" ? "áudio" : kind === "image" ? "imagem" : "PDF";
   if (context?.text && context.text !== caption) {
     parts.push(
-      `[Conteúdo extraído de ${kind === "audio" ? "áudio" : kind === "image" ? "imagem" : "PDF"}]\n${context.text}`,
+      `[${context.status === "partial" ? "Leitura parcial" : "Conteúdo extraído"} de ${label}]\n${context.text}`,
     );
   }
   if (!context || context.status !== "ready") {
     parts.push(
       context?.status === "partial"
-        ? "[Leitura parcial da mídia]"
+        ? `[Leitura parcial da mídia${context.reason ? `: ${context.reason}` : ""}]`
         : context?.status === "failed"
-          ? "[Mídia não compreendida]"
+          ? `[Mídia não compreendida${context.reason ? `: ${context.reason}` : ""}]`
           : "[Leitura de mídia pendente]",
     );
   }

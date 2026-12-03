@@ -63,6 +63,24 @@ export function detectTechnicalQuestion(text: string | null): boolean {
   return TECHNICAL_RE.test(text ?? "");
 }
 
+/** Saudação, reconhecimento ou encerramento simples não é uma dívida de resposta. */
+export function isPassiveCustomerMessage(text: string | null | undefined): boolean {
+  const value = (text ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+  if (!value || value.length > 100 || detectPriceTalk(value) || detectTechnicalQuestion(value))
+    return false;
+  return [
+    /^(oi|ola|bom dia|boa tarde|boa noite)(!|\.|\s)*(tudo bem\??)?$/i,
+    /^(ok|okay|certo|combinado|entendi|perfeito|show|valeu|obrigad[oa]s?)(!|\.)*$/i,
+    /^(atendimento )?(concluido|finalizado|resolvido)(!|\.)*$/i,
+    /^(pode encerrar|ja resolvi|estava so agradecendo)(!|\.)*$/i,
+  ].some((pattern) => pattern.test(value));
+}
+
 /* --------------------------- janela de retorno --------------------------- */
 
 export const RETURN_WINDOW_START = "09:00";
@@ -158,6 +176,8 @@ export interface ReturnInput {
   sensitiveSinceHandoff: boolean;
   lastInboundAt: Date | null;
   lastHumanAt: Date | null;
+  /** Texto da última resposta; ausência mantém a trava conservadora. */
+  lastInboundText?: string | null;
   /** Promessa sua ainda pendente (com ou sem prazo). */
   pendingHumanPromise: { dueAt: Date | null; description: string } | null;
   /** Sua última instrução ativa de volta/espera — sempre vence a análise. */
@@ -191,7 +211,11 @@ export function decideReturn(input: ReturnInput): ReturnDecision {
   }
 
   // 2. Cliente esperando resposta sua: o agente nunca responde por você.
-  if (input.lastInboundAt && (!input.lastHumanAt || input.lastInboundAt > input.lastHumanAt)) {
+  if (
+    input.lastInboundAt &&
+    (!input.lastHumanAt || input.lastInboundAt > input.lastHumanAt) &&
+    !isPassiveCustomerMessage(input.lastInboundText)
+  ) {
     return {
       mode: "hold",
       at: null,

@@ -94,6 +94,35 @@ describe("decideReturn — travas", () => {
   });
 });
 
+describe("retomada depois de conversa encerrada", () => {
+  it.each(["bom dia", "obrigado", "atendimento concluído"])(
+    "%s não vira dívida humana permanente",
+    (text) => {
+      const result = decideReturn(
+        base({
+          lastInboundAt: sp("2026-11-05T10:30:00"),
+          lastHumanAt: sp("2026-11-05T10:00:00"),
+          lastInboundText: text,
+          aiProposal: { mode: "auto", at: sp("2026-11-06T10:00:00"), reason: "conversa encerrada" },
+        }),
+      );
+      expect(result.mode).toBe("auto");
+    },
+  );
+
+  it("pergunta real continua com você", () => {
+    expect(
+      decideReturn(
+        base({
+          lastInboundAt: sp("2026-11-05T10:30:00"),
+          lastHumanAt: sp("2026-11-05T10:00:00"),
+          lastInboundText: "Você consegue ver outra opção?",
+        }),
+      ).mode,
+    ).toBe("hold");
+  });
+});
+
 describe("decideReturn — sua instrução sempre vence", () => {
   it("'não fala até eu mandar' segura mesmo com a IA querendo voltar", () => {
     const result = decideReturn(

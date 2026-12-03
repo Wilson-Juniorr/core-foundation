@@ -1,0 +1,91 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
+import { writeAudit } from "@/lib/audit/log.server";
+
+type Admin = SupabaseClient<Database>;
+type RecoverableStatus = "scheduled" | "processing" | "needs_approval" | "blocked";
+
+const RECOVERY_AGE_MS = 24 * 60 * 60_000;
+
+/**
+ * Invalida textos antigos para que sejam gerados de novo com o contexto e a
+ * política atuais. Não aprova, não reenvia e não reativa pausas manuais.
+ */
+export async function recoverStaleSmartActions(
+  db: Admin,
+  limit = 5,
+  now = new Date(),
+): Promise<{ recovered: number; skipped_uncertain: number }> {
+  const cutoff = new Date(now.getTime() - RECOVERY_AGE_MS).toISOString();
+  const { data, error } = await db
+    .from("scheduled_actions")
+    .select(
+      "id,user_id,conversation_id,contact_id,opportunity_id,flow_run_id,status,send_state,send_started_at,updated_at,followup_runs!inner(id,status,policy_key)",
+    )
+    .in("status", ["scheduled", "processing", "needs_approval", "blocked"])
+    .not("smart_strategy", "is", null)
+    .eq("followup_runs.status", "active")
+    .lt("updated_at", cutoff)
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+
+  let recovered = 0;
+  let skippedUncertain = 0;
+  for (const [index, action] of (data ?? []).entries()) {
+    // Qualquer indício de tentativa sem recibo exige reconciliação, nunca retry.
+    if (
+      action.send_state === "uncertain" ||
+      action.send_state === "started" ||
+      (action.status === "processing" && action.send_started_at)
+    ) {
+      skippedUncertain += 1;
+      continue;
+    }
+
+    const previousStatus = action.status as RecoverableStatus;
+    const { data: invalidated, error: staleError } = await db
+      .from("scheduled_actions")
+      .update({
+        status: "stale",
+        requires_approval: false,
+        dispatch_approved_at: null,
+        last_error: "recovery_reevaluate",
+        decision_reason:
+          "Pendência antiga invalidada; o contexto atual será reavaliado antes de uma nova mensagem.",
+      })
+      .eq("id", action.id)
+      .eq("status", previousStatus)
+      .eq("updated_at", action.updated_at)
+      .select("id")
+      .maybeSingle();
+    if (staleError) throw new Error(staleError.message);
+    if (!invalidated || !action.flow_run_id) continue;
+
+    // Pequeno escalonamento evita uma rajada de avaliações atrasadas. A data
+    // de compromisso do run não é alterada; o motor aplica as travas atuais.
+    const evaluateAt = new Date(now.getTime() + index * 2 * 60_000).toISOString();
+    await db
+      .from("followup_runs")
+      .update({
+        smart_state: "evaluating",
+        next_evaluation_at: evaluateAt,
+        next_contact_reason: "Pendência antiga descartada; reavaliação com o contexto atual.",
+        next_contact_responsible: "system",
+      })
+      .eq("id", action.flow_run_id)
+      .eq("status", "active");
+
+    await writeAudit(db, action.user_id, {
+      action: "smart_action_stale",
+      summary:
+        "Pendência antiga invalidada para nova análise; nenhum texto antigo foi aprovado ou enviado.",
+      entityType: "scheduled_action",
+      entityId: action.id,
+      actor: "system",
+      metadata: { previous_status: previousStatus, flow_run_id: action.flow_run_id },
+    });
+    recovered += 1;
+  }
+  return { recovered, skipped_uncertain: skippedUncertain };
+}
