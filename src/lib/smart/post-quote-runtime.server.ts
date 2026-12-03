@@ -89,15 +89,23 @@ export async function activatePostQuote(
     .eq("status", "open")
     .single();
   if (!contact || !opportunity) throw new Error("Selecione uma oportunidade aberta deste cliente.");
-  const { data: live, error: liveError } = await db
+  const { data: liveRuns, error: liveError } = await db
     .from("followup_runs")
-    .select("id,conversation_id,policy_key,opportunity_id,status,next_contact_reason")
+    .select(
+      "id,flow_id,conversation_id,policy_key,opportunity_id,status,smart_state,started_at,contacts_done,last_contact_accepted_at,next_contact_reason,next_contact_responsible,post_quote_context_note,updated_at,followup_flows!inner(kind)",
+    )
     .eq("contact_id", contactId)
     .eq("user_id", userId)
     .in("status", ["active", "paused"])
-    .limit(1)
-    .maybeSingle();
+    .order("created_at", { ascending: false })
+    .limit(2);
   if (liveError) throw new Error(liveError.message);
+  if ((liveRuns ?? []).length > 1)
+    throw new Error(
+      "Há mais de um acompanhamento em andamento. Revise os ciclos antes de continuar.",
+    );
+  const live = liveRuns?.[0] ?? null;
+  const legacyAdoption = live?.policy_key === null;
   if (
     options.recoverRunId &&
     (!live ||
@@ -108,7 +116,7 @@ export async function activatePostQuote(
       live.next_contact_reason !== POST_QUOTE_HISTORY_REQUIRED)
   )
     throw new Error("Este ciclo não está aguardando a recuperação do histórico.");
-  if (live && !options.recoverRunId)
+  if (live && !options.recoverRunId && !legacyAdoption)
     throw new Error("Já existe um acompanhamento ativo ou pausado; nada foi alterado.");
   const contextNote = options.contextNote?.trim() || null;
   if (
@@ -133,6 +141,28 @@ export async function activatePostQuote(
   if (optOut) {
     await applyCustomerOptOut(db, { ...scope, quote: messageContextText(optOut) ?? "" });
     throw new Error("O cliente pediu para parar no WhatsApp. Pós-cotação bloqueado.");
+  }
+
+  if (live && legacyAdoption) {
+    const { adoptLegacyPostQuoteRun } = await import("./post-quote-adoption.server");
+    const adopted = await adoptLegacyPostQuoteRun(db, {
+      userId,
+      contactId,
+      opportunityId,
+      run: live,
+      contextNote,
+    });
+    await db.from("audit_logs").insert({
+      user_id: userId,
+      action: "post_quote_policy_adopted",
+      severity: "info",
+      entity_type: "followup_run",
+      entity_id: adopted.runId,
+      summary: "Política atual adotada com contagem e pausa preservadas.",
+      metadata: { next_contact_at: adopted.nextAt.toISOString() },
+      actor: "user",
+    });
+    return { status: "adopted" as const, contextNote: Boolean(contextNote), imported };
   }
 
   if (live) {

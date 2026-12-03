@@ -92,7 +92,9 @@ export function PostQuotePanel({
       toast.success(
         result.status === "recovered"
           ? "Acompanhamento retomado com o contexto disponível."
-          : "Pós-cotação ativado. A próxima data aparece na ficha; o histórico será usado quando disponível.",
+          : result.status === "adopted"
+            ? "Política atual adotada sem zerar contatos ou retomar pausas. A próxima data aparece na ficha."
+            : "Pós-cotação ativado. A próxima data aparece na ficha; o histórico será usado quando disponível.",
       );
     },
     onError: (e) => toast.error(e.message),

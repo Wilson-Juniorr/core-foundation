@@ -89,3 +89,61 @@ export async function recoverStaleSmartActions(
   }
   return { recovered, skipped_uncertain: skippedUncertain };
 }
+
+/** Repara estados órfãos ativos sem ação pendente, sem fabricar aprovação ou reativar pausa. */
+export async function recoverOrphanSmartApprovals(
+  db: Admin,
+  limit = 5,
+  now = new Date(),
+): Promise<{ recovered: number }> {
+  const { data: runs, error } = await db
+    .from("followup_runs")
+    .select("id,user_id,status,smart_state,next_evaluation_at,followup_flows!inner(kind)")
+    .eq("status", "active")
+    .or("smart_state.eq.waiting_approval,next_evaluation_at.is.null")
+    .eq("followup_flows.kind", "smart")
+    .order("updated_at", { ascending: true })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+
+  let recovered = 0;
+  for (const [index, run] of (runs ?? []).entries()) {
+    const { data: pending, error: pendingError } = await db
+      .from("scheduled_actions")
+      .select("id")
+      .eq("flow_run_id", run.id)
+      .in("status", ["scheduled", "processing", "needs_approval", "blocked"])
+      .limit(1);
+    if (pendingError) throw new Error(pendingError.message);
+    if ((pending ?? []).length > 0) continue;
+
+    const { data: updated, error: updateError } = await db
+      .from("followup_runs")
+      .update({
+        smart_state: "evaluating",
+        next_evaluation_at: new Date(now.getTime() + index * 2 * 60_000).toISOString(),
+        next_contact_reason:
+          run.smart_state === "waiting_approval"
+            ? "Estado de aprovação sem mensagem pendente; o contexto será reavaliado antes de uma nova decisão."
+            : "Ciclo ativo sem avaliação; o contexto será verificado antes de uma nova decisão.",
+        next_contact_responsible: "system",
+      })
+      .eq("id", run.id)
+      .eq("status", "active")
+      .or("smart_state.eq.waiting_approval,next_evaluation_at.is.null")
+      .select("id")
+      .maybeSingle();
+    if (updateError) throw new Error(updateError.message);
+    if (!updated) continue;
+
+    await writeAudit(db, run.user_id, {
+      action: "smart_action_stale",
+      summary: "Estado órfão reparado; nenhuma mensagem foi aprovada ou enviada.",
+      entityType: "followup_run",
+      entityId: run.id,
+      actor: "system",
+    });
+    recovered += 1;
+  }
+  return { recovered };
+}

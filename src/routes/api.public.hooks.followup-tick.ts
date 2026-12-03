@@ -34,8 +34,14 @@ export const Route = createFileRoute("/api/public/hooks/followup-tick")({
             async () => {
               try {
                 const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-                const { recoverStaleSmartActions } = await import("@/lib/smart/recovery.server");
-                return recoverStaleSmartActions(supabaseAdmin, 5);
+                const { recoverOrphanSmartApprovals, recoverStaleSmartActions } =
+                  await import("@/lib/smart/recovery.server");
+                const stale = await recoverStaleSmartActions(supabaseAdmin, 5);
+                const orphans = await recoverOrphanSmartApprovals(
+                  supabaseAdmin,
+                  Math.max(0, 5 - stale.recovered),
+                );
+                return { ...stale, orphan_approvals: orphans.recovered };
               } catch (error) {
                 // Sem conseguir separar rascunhos antigos, o dispatch não os
                 // dispara nesta passagem. As demais etapas continuam.
