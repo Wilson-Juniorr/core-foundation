@@ -1,3 +1,16 @@
+# Operação diária — direção 3.0, preview antes de publicar
+
+- [x] Auditar jornadas sintéticas e registrar telas antes/depois e cliques observados
+- [x] Reutilizar /dashboard como Hoje: Precisa de você, Retornos de hoje, Acompanhamento automático; dados em lote, atrasado nunca enviado
+- [x] Navegação Hoje/Conversas/Clientes, demais em Mais, preservando links
+- [x] Conversa com acompanhamento lateral/gaveta móvel; ativação e bloqueios pelos controles existentes, sem bypass
+- [x] Reduzir botões duplicados, preservar rascunhos e estados explícitos; 375px/teclado/erros/vazios
+- [x] Validar seletores, oportunidade, contexto/retomada, links, tipos/lint/build harness; registrar commit sem publicar
+- [ ] Futuro: comercialização, equipe e faturamento (não implementados); cron/adoção legada continuam bloqueadores
+
+- [ ] Homologação dedicada: falha/conexão real, grandes bases, scroll entre conversas, edição de aprovação entre montagens; sem envio real nesta rodada
+- [x] Evidências: 253 testes, tipos OK, lint 0 erros/7 warnings, build harness OK; docs/verification/daily-ux-review.md
+
 # Evolução comercial — revisão antes de publicar
 
 - [x] Decisor existente com situações comprovadas, pitches PT-BR e prevenção de repetição; contexto ausente neutro, contraditório para reanálise
@@ -7,7 +20,7 @@
 - [ ] Destino de produção bloqueado: jobs não gerenciados, conversão oficial in-place preservando credencial indisponível; contrato preparado, configuração real não alterada
 - [ ] Latência da atenção 18–20s e timeouts HTTP exigem correlação/otimização; zero callbacks de produção na janela diagnosticada
 - [ ] Adoção transacional: bloqueador separado até lock compartilhado/CAS/contagem histórica/recibos em todos os estados comprovados; não recuperar clientes por nome do fluxo
-- [ ] Próxima fase geral: resumo completo, fila diária, ativação com conferência, métricas por etapa, simplificação UX e tentativa de contato (sem billing/equipe/emissão/pós-venda)
+- [ ] Próxima fase geral: resumo completo, ampliar fila diária e conferência de ativação, métricas por etapa, simplificação UX e tentativa de contato (sem billing/equipe/emissão/pós-venda)
 
 # Rodada anterior — pós-cotação automático confiável
 

@@ -330,6 +330,7 @@ function ContactDetailPage() {
               </p>
             ) : (
               <>
+                <SmartControlCard conversationId={conversationId} compact />
                 <PostQuotePanel
                   contactId={contactId}
                   opportunities={opportunities}
@@ -342,7 +343,6 @@ function ContactDetailPage() {
                     conversationId={conversationId}
                     contactPhone={contact.phone}
                   />
-                  <SmartControlCard conversationId={conversationId} />
                   <MessageGeneratorCard contactId={contactId} conversationId={conversationId} />
                 </ContactTools>
               </>

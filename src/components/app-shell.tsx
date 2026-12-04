@@ -54,7 +54,7 @@ function OperationBanner() {
   if (notices.length === 0 && !connectionNotice && !automationPaused) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-amber-300/60 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950 sm:px-6 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-100">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-muted px-4 py-2.5 text-xs font-medium text-foreground sm:px-6">
       {automationPaused && (
         <Link to="/automacao" className="underline underline-offset-2">
           Automações pausadas
@@ -75,15 +75,15 @@ function OperationBanner() {
 }
 
 const DAILY_ITEMS = [
-  { to: "/dashboard", label: "Início", icon: LayoutDashboard },
-  { to: "/atencao", label: "Precisa de Mim", icon: BellRing },
-  { to: "/clientes", label: "Clientes", icon: Users },
+  { to: "/dashboard", label: "Hoje", icon: LayoutDashboard },
   { to: "/conversas", label: "Conversas", icon: MessagesSquare },
-  { to: "/pipeline", label: "Pipeline", icon: Workflow },
-  { to: "/followups", label: "Follow-ups", icon: Repeat },
+  { to: "/clientes", label: "Clientes", icon: Users },
 ] as const;
 
 const TOOL_ITEMS = [
+  { to: "/atencao", label: "Todas as pendências", icon: BellRing },
+  { to: "/pipeline", label: "Pipeline", icon: Workflow },
+  { to: "/followups", label: "Follow-ups", icon: Repeat },
   { to: "/biblioteca", label: "Biblioteca", icon: BookOpen },
   { to: "/condicoes", label: "Condições", icon: BadgePercent },
   { to: "/analytics", label: "Indicadores", icon: BarChart3 },
@@ -124,26 +124,27 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         to="/dashboard"
         onClick={onNavigate}
-        className="font-display mb-6 rounded-lg px-3 py-2 text-lg font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-sidebar-primary"
+        className="font-display mb-6 rounded-lg px-3 py-2 text-lg font-bold tracking-normal focus-visible:outline-2 focus-visible:outline-sidebar-primary"
       >
         {PRODUCT_NAME}
       </Link>
       <nav aria-label="Menu principal" className="space-y-4">
         <div className="space-y-1">{DAILY_ITEMS.map(renderItem)}</div>
         <div className="border-t border-sidebar-border pt-3">
-          <button
+          <Button
+            variant="ghost"
             type="button"
             aria-expanded={toolsOpen}
             aria-disabled={toolActive}
             onClick={() => !toolActive && setShowTools((open) => !open)}
             className="text-sidebar-foreground/80 hover:bg-sidebar-accent/60 flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm focus-visible:outline-2 focus-visible:outline-sidebar-primary"
           >
-            Mais ferramentas
+            Mais
             <ChevronDown
               className={cn("size-4 transition-transform", toolsOpen && "rotate-180")}
               aria-hidden
             />
-          </button>
+          </Button>
           {toolsOpen && <div className="mt-1 space-y-1">{TOOL_ITEMS.map(renderItem)}</div>}
         </div>
       </nav>
@@ -182,7 +183,7 @@ export function AppShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="bg-card sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-6">
+        <header className="bg-card sticky top-0 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:flex-wrap border-b px-4 py-3 sm:px-6">
           <Button
             ref={mobileTrigger}
             type="button"
@@ -202,7 +203,7 @@ export function AppShell({
           </Button>
 
           <div className="min-w-0 flex-1">
-            <h1 className="font-display truncate text-lg font-bold tracking-tight">{title}</h1>
+            <h1 className="font-display truncate text-lg font-bold tracking-normal">{title}</h1>
             {description ? (
               <p className="text-muted-foreground truncate text-xs">{description}</p>
             ) : null}
@@ -215,14 +216,14 @@ export function AppShell({
             </Button>
           </div>
           {actions && (
-            <div className="order-last flex w-full flex-wrap gap-2 sm:order-none sm:w-auto">
+            <div className="order-last col-span-full flex w-full flex-wrap gap-2 sm:order-none sm:w-auto">
               {actions}
             </div>
           )}
           <div
             id={mobileMenuId}
             hidden={!mobileOpen}
-            className="order-last w-full max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border lg:hidden"
+            className="order-last col-span-full w-full max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-lg border lg:hidden"
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               setMobileOpen(false);

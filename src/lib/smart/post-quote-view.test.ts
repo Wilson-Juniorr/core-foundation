@@ -17,6 +17,13 @@ function signal(extra: Partial<PostQuoteSignal> = {}): PostQuoteSignal {
 }
 
 describe("apresentação operacional do pós-cotação", () => {
+  it("human responsibility stays a reply action instead of automatic evaluation", () => {
+    const view = postQuoteOperationalView(
+      signal({ run: { ...signal().run, next_contact_responsible: "human" } }),
+    );
+    expect(view?.mode).toBe("needs_you");
+    expect(view?.nextAction).toBe("Responder cliente");
+  });
   it("follow-up seguro aparece como automático", () => {
     expect(postQuoteOperationalView(signal())).toMatchObject({
       mode: "automatic",

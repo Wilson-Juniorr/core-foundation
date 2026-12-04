@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock } from "lucide-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,8 +7,7 @@ import { z } from "zod";
 import { AppShell } from "@/components/app-shell";
 import { ChatWindow } from "@/components/whatsapp/chat-window";
 import { ConversationList } from "@/components/whatsapp/conversation-list";
-import { FollowupPanel } from "@/components/followup/followup-panel";
-import { SmartControlCard } from "@/components/smart/smart-control-card";
+import { ConversationFollowup } from "@/components/smart/conversation-followup";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -60,6 +59,13 @@ function ConversasPage() {
   const navigate = Route.useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
+  const [contextOpen, setContextOpen] = useState(false);
+  const replyFocus = useRef(false);
+  const replyFromPanel = () => {
+    replyFocus.current = true;
+    setContextOpen(false);
+    window.setTimeout(() => document.getElementById("conversation-message")?.focus(), 350);
+  };
 
   const connection = useQuery(whatsappConnectionQuery());
   const conversations = useQuery(conversationsQuery(search));
@@ -86,32 +92,41 @@ function ConversasPage() {
       description="Atendimento no WhatsApp"
       actions={
         selectedId && detail.data?.conversation.contact_id ? (
-          <Sheet key={selectedId}>
+          <Sheet key={selectedId} open={contextOpen} onOpenChange={setContextOpen}>
             <SheetTrigger asChild>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="xl:hidden min-h-11">
                 <CalendarClock aria-hidden />
                 Acompanhamento
               </Button>
             </SheetTrigger>
-            <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+            <SheetContent
+              className="w-full overflow-y-auto sm:max-w-lg"
+              onCloseAutoFocus={(event) => {
+                if (!replyFocus.current) return;
+                event.preventDefault();
+                replyFocus.current = false;
+                document.getElementById("conversation-message")?.focus();
+              }}
+            >
               <SheetHeader>
                 <SheetTitle>Acompanhamento da conversa</SheetTitle>
-                <SheetDescription>Gerencie a agenda e o controle do agente.</SheetDescription>
+                <SheetDescription>
+                  Próximo contato, pendências e contexto disponível.
+                </SheetDescription>
               </SheetHeader>
               <div className="mt-4 space-y-3">
-                <FollowupPanel
+                <ConversationFollowup
+                  onReply={replyFromPanel}
                   contactId={detail.data.conversation.contact_id}
                   conversationId={selectedId}
-                  compact
                 />
-                <SmartControlCard conversationId={selectedId} />
               </div>
             </SheetContent>
           </Sheet>
         ) : null
       }
     >
-      <div className="flex h-[calc(100dvh-11rem)] min-h-[30rem] flex-col gap-4">
+      <div className="flex h-[calc(100dvh-11rem)] min-h-[24rem] flex-col gap-4">
         {connection.data && ["not_configured", "connecting"].includes(connection.data.status) && (
           <p className="bg-muted text-muted-foreground shrink-0 rounded-md border px-4 py-3 text-sm">
             Conecte o WhatsApp em Configurações para enviar mensagens.
@@ -131,7 +146,7 @@ function ConversasPage() {
             description="Conecte o WhatsApp em Configurações e importe o histórico recente para começar."
           />
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border md:grid-cols-[20rem_1fr]">
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border md:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
             <div className={selectedId ? "hidden min-h-0 border-r md:block" : "min-h-0 border-r"}>
               <ConversationList
                 conversations={conversations.data ?? []}
@@ -143,7 +158,7 @@ function ConversasPage() {
                 }
               />
             </div>
-            <div className={selectedId ? "min-h-0" : "hidden min-h-0 md:block"}>
+            <div className={selectedId ? "min-h-0 min-w-0" : "hidden min-h-0 min-w-0 md:block"}>
               <ChatWindow
                 detail={detail.data}
                 isLoading={detail.isLoading}
@@ -151,6 +166,23 @@ function ConversasPage() {
                 onBack={() => void navigate({ search: {} })}
               />
             </div>
+            <aside
+              className="hidden min-h-0 min-w-0 overflow-y-auto border-l bg-card px-4 xl:block"
+              aria-label="Acompanhamento da conversa"
+            >
+              {selectedId && detail.data?.conversation.contact_id ? (
+                <ConversationFollowup
+                  onReply={replyFromPanel}
+                  key={selectedId}
+                  contactId={detail.data.conversation.contact_id}
+                  conversationId={selectedId}
+                />
+              ) : (
+                <p className="py-6 text-sm text-muted-foreground">
+                  Selecione uma conversa vinculada a um cliente.
+                </p>
+              )}
+            </aside>
           </div>
         )}
       </div>

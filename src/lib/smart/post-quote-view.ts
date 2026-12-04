@@ -47,9 +47,11 @@ export function postQuoteOperationalView(signal: PostQuoteSignal | null | undefi
               ? "Revisar bloqueio"
               : closed
                 ? "Nenhuma ação pendente"
-                : action?.status === "scheduled"
-                  ? "Follow-up automático"
-                  : "Avaliar próximo follow-up";
+                : run.next_contact_responsible === "human"
+                  ? "Responder cliente"
+                  : action?.status === "scheduled"
+                    ? "Follow-up automático"
+                    : "Avaliar próximo follow-up";
 
   const responsible = closed
     ? "Ninguém"

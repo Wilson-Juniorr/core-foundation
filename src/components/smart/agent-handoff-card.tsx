@@ -16,6 +16,7 @@ import {
 } from "@/lib/handoff.functions";
 import { agentHandoffQuery, handoffKeys } from "@/lib/handoff.queries";
 import { smartKeys } from "@/lib/smart.queries";
+import { ErrorState } from "@/components/states";
 
 type Interpretation = Awaited<ReturnType<typeof interpretInstructionFn>>;
 
@@ -114,6 +115,17 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
+        {view.isError && (
+          <ErrorState
+            title="Não foi possível confirmar quem responde"
+            onRetry={() => view.refetch()}
+          />
+        )}
+        {returnNow.isError && (
+          <p role="alert" className="text-destructive">
+            {returnNow.error.message}
+          </p>
+        )}
         {view.isLoading ? (
           <p className="text-muted-foreground">Carregando…</p>
         ) : !data ? null : (

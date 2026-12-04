@@ -30,7 +30,13 @@ import type { SmartStrategy } from "@/lib/smart/types";
  * Painel do acompanhamento inteligente: mostra quem está com a bola,
  * compromissos assumidos e mensagens que aguardam sua aprovação.
  */
-export function SmartControlCard({ conversationId }: { conversationId: string | null }) {
+export function SmartControlCard({
+  conversationId,
+  compact = false,
+}: {
+  conversationId: string | null;
+  compact?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const smart = useQuery(conversationSmartQuery(conversationId));
@@ -81,12 +87,12 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Brain className="size-4" /> Acompanhamento inteligente
+          <Brain className="size-4" /> Contexto do acompanhamento
         </CardTitle>
         {run && <Badge variant="secondary">{AUTONOMY_LABELS[run.autonomy]}</Badge>}
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {control && (
+        {control && !compact && (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">
@@ -124,7 +130,7 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
             <p className="text-xs font-medium tracking-wide uppercase">Compromissos em aberto</p>
             <ul className="space-y-2">
               {commitments.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3">
+                <li key={item.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                   <div>
                     <p>{item.description}</p>
                     <p className="text-muted-foreground text-xs">
@@ -162,37 +168,44 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
                 )}
               </div>
             )}
-            <p className="text-xs font-medium tracking-wide uppercase">Base usada pela IA</p>
-            <p className="text-muted-foreground text-xs">
-              {basis.messages_considered === 0
-                ? "Sem histórico registrado. Acompanhamento neutro, sem presumir respostas ou condições."
-                : `${basis.messages_considered} mensagens consideradas (${basis.inbound_count} do cliente, ${basis.outbound_count} nossas).`}
-              {basis.untranscribed_media > 0
-                ? ` ${basis.untranscribed_media} mídia(s) sem transcrição — esse conteúdo não entrou no contexto.`
-                : ""}
-            </p>
-            {basis.last_inbound_preview ? (
+            <details className="pt-2">
+              <summary className="cursor-pointer text-xs font-medium">
+                Detalhes do histórico considerado
+              </summary>
+              <p className="text-xs font-medium">Base usada pelo agente</p>
               <p className="text-muted-foreground text-xs">
-                Última fala do cliente
-                {basis.last_inbound_at ? ` (${formatDateTime(basis.last_inbound_at)})` : ""}: “
-                {basis.last_inbound_preview}”
+                {basis.messages_considered === 0
+                  ? "Sem histórico registrado. Acompanhamento neutro, sem presumir respostas ou condições."
+                  : `${basis.messages_considered} mensagens consideradas (${basis.inbound_count} do cliente, ${basis.outbound_count} nossas).`}
+                {basis.untranscribed_media > 0
+                  ? ` ${basis.untranscribed_media} mídia(s) sem transcrição — esse conteúdo não entrou no contexto.`
+                  : ""}
               </p>
-            ) : (
+              {basis.last_inbound_preview ? (
+                <p className="text-muted-foreground text-xs">
+                  Última fala do cliente
+                  {basis.last_inbound_at ? ` (${formatDateTime(basis.last_inbound_at)})` : ""}: “
+                  {basis.last_inbound_preview}”
+                </p>
+              ) : (
+                <p className="text-muted-foreground text-xs">
+                  Nenhuma resposta no histórico disponível.
+                </p>
+              )}
               <p className="text-muted-foreground text-xs">
-                Nenhuma resposta no histórico disponível.
+                {basis.memory_summary
+                  ? `Memória: ${basis.memory_summary}`
+                  : "Sem memória analisada do cliente ainda."}
               </p>
-            )}
-            <p className="text-muted-foreground text-xs">
-              {basis.memory_summary
-                ? `Memória: ${basis.memory_summary}`
-                : "Sem memória analisada do cliente ainda."}
-            </p>
+            </details>
           </div>
         )}
 
         {pending.length > 0 && (
           <div className="space-y-3 border-t pt-3">
-            <p className="text-xs font-medium tracking-wide uppercase">Mensagem que será enviada</p>
+            <p className="text-xs font-medium tracking-wide uppercase">
+              Rascunho do próximo contato
+            </p>
             {pending.map((item) => {
               const strategy = item.smart_strategy as SmartStrategy | null;
               return (
@@ -233,7 +246,7 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
                         }
                         disabled={approve.isPending}
                       >
-                        <Check className="mr-1 size-4" /> Aprovar e enviar
+                        <Check className="mr-1 size-4" /> Aprovar mensagem
                       </Button>
                       <Button
                         size="sm"

@@ -1,9 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Pause, Play, CalendarClock, Plus, Square } from "lucide-react";
+import { Pause, Play, CalendarClock, Plus, Square, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -35,16 +41,18 @@ const spFormat = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 const formatDateTime = (value: string) => spFormat.format(new Date(value)).replace(", ", " às ");
-import { localInstant } from "@/lib/smart/post-quote-cadence";
+import { firstContactAt, localInstant } from "@/lib/smart/post-quote-cadence";
 import { postQuoteOperationalView } from "@/lib/smart/post-quote-view";
 export function PostQuotePanel({
   contactId,
   opportunities,
   onCreateOpportunity,
+  createOpportunityAction,
 }: {
   contactId: string;
   opportunities: { id: string; title: string; status: string }[];
   onCreateOpportunity: () => void;
+  createOpportunityAction?: ReactNode;
 }) {
   const client = useQueryClient();
   const view = useServerFn(postQuoteViewFn),
@@ -192,14 +200,16 @@ export function PostQuotePanel({
               ? "Este cliente ainda não tem uma oportunidade. Cadastre a cotação para ativar o acompanhamento."
               : "As oportunidades deste cliente estão fechadas ou arquivadas. A ativação exige uma oportunidade aberta para esta cotação."}
           </p>
-          <Button type="button" variant="outline" onClick={onCreateOpportunity}>
-            <Plus className="size-4" />
-            Nova oportunidade
-          </Button>
+          {createOpportunityAction ?? (
+            <Button type="button" variant="outline" onClick={onCreateOpportunity}>
+              <Plus className="size-4" />
+              Nova oportunidade
+            </Button>
+          )}
         </div>
       )}
       {!query.isPending && !query.isError && !live && openOpportunities.length > 0 && (
-        <div className="flex flex-wrap gap-3">
+        <div className="space-y-3">
           <Select
             value={selectedOpportunity?.id ?? ""}
             onValueChange={(value) => {
@@ -208,7 +218,7 @@ export function PostQuotePanel({
               setHistoryIssue(undefined);
             }}
           >
-            <SelectTrigger aria-label="Oportunidade da cotação" className="w-full sm:w-72">
+            <SelectTrigger aria-label="Oportunidade da cotação" className="w-full">
               <SelectValue placeholder="Oportunidade da cotação" />
             </SelectTrigger>
             <SelectContent>
@@ -219,16 +229,51 @@ export function PostQuotePanel({
               ))}
             </SelectContent>
           </Select>
+          <p className="text-sm text-muted-foreground">
+            Modo automático · suas aprovações e pendências continuam valendo.
+          </p>
+          <p className="text-sm">
+            Primeiro retorno previsto: {formatDateTime(firstContactAt(new Date()).toISOString())} ·
+            São Paulo, após pelo menos 24h.
+          </p>
+          <label className="block space-y-1 text-sm">
+            <span>Contexto disponível · resumo opcional</span>
+            <Textarea
+              value={contextNote}
+              onChange={(e) => setContextNote(e.target.value)}
+              maxLength={POST_QUOTE_NOTE_MAX}
+              placeholder="Fatos da cotação e o que ficou combinado"
+            />
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Histórico parcial não impede acompanhamento neutro. A data será confirmada após ativar.
+          </p>
           <Button
             disabled={start.isPending || !selectedOpportunity || Boolean(historyInput)}
             onClick={() =>
-              selectedOpportunity && start.mutate({ opportunityId: selectedOpportunity.id })
+              selectedOpportunity &&
+              start.mutate({
+                opportunityId: selectedOpportunity.id,
+                ...(contextNote.trim().length >= POST_QUOTE_NOTE_MIN
+                  ? { contextNote: contextNote.trim() }
+                  : {}),
+              })
             }
           >
             <Play className="size-4" />
             Ativar pós-cotação
           </Button>
         </div>
+      )}
+      {start.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {start.error.message}
+        </p>
+      )}
+      {change.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {change.error.message}
+        </p>
       )}
       {historyInput && (
         <div
@@ -298,7 +343,12 @@ export function PostQuotePanel({
             <p>{operational.reason}</p>
           </div>
           {action?.content && (
-            <p className="whitespace-pre-wrap border-l-2 pl-3 sm:col-span-2">{action.content}</p>
+            <div className="sm:col-span-2">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Rascunho · sujeito à conferência antes do envio
+              </p>
+              <p className="whitespace-pre-wrap border-l-2 pl-3">{action.content}</p>
+            </div>
           )}
         </div>
       )}
@@ -365,37 +415,41 @@ export function PostQuotePanel({
         </div>
       )}
       {live && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            disabled={change.isPending}
-            onClick={() => change.mutate(run.status === "paused" ? "resume" : "pause")}
-          >
-            {run.status === "paused" ? <Play className="size-4" /> : <Pause className="size-4" />}
-            {run.status === "paused" ? "Retomar" : "Pausar"}
-          </Button>
-          <Button variant="outline" onClick={() => setRescheduling(!rescheduling)}>
-            <CalendarClock className="size-4" />
-            Reagendar
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (window.confirm("Encerrar este ciclo e preservar o histórico?"))
-                change.mutate("end");
-            }}
-          >
-            <Square className="size-4" />
-            Encerrar
-          </Button>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" disabled={change.isPending} className="min-h-11">
+              <Ellipsis className="size-4" /> Opções do acompanhamento
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem
+              onSelect={() => change.mutate(run.status === "paused" ? "resume" : "pause")}
+            >
+              <Pause className="size-4" />
+              {run.status === "paused" ? "Solicitar retomada" : "Pausar"}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setRescheduling(true)}>
+              <CalendarClock className="size-4" />
+              Reagendar
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                if (window.confirm("Encerrar este ciclo e preservar o histórico?"))
+                  change.mutate("end");
+              }}
+            >
+              <Square className="size-4" />
+              Encerrar
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
       {rescheduling && (
         <div className="flex flex-wrap gap-2">
           <Input
             aria-label="Nova data e hora em São Paulo"
             type="datetime-local"
-            className="w-auto"
+            className="w-full min-w-0"
             value={at}
             onChange={(e) => setAt(e.target.value)}
           />

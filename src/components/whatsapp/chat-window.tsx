@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Loader2, Mic, Paperclip, Send, Sparkles } from "lucide-react";
+import { ChevronLeft, Loader2, Mic, Paperclip, Send, Sparkles, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { LoadingState } from "@/components/states";
 import { formatPhone } from "@/lib/domain/phone";
@@ -49,7 +55,11 @@ type Props = {
 
 export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const conversationKey = detail?.conversation.id ?? "none";
+  const text = drafts[conversationKey] ?? "";
+  const setText = (value: string) =>
+    setDrafts((previous) => ({ ...previous, [conversationKey]: value }));
   const [linkOpen, setLinkOpen] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
   const [recorderOpen, setRecorderOpen] = useState(false);
@@ -72,8 +82,10 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
   const suggestedContact = unlinkedPhone ? (suggestion.data?.[0] ?? null) : null;
 
   const linkSuggestion = useMutation({
-    mutationFn: (contactId: string) =>
-      linkConversationContact({ data: { conversationId: conversationId!, contactId } }),
+    mutationFn: (contactId: string) => {
+      if (!conversationId) throw new Error("Selecione uma conversa.");
+      return linkConversationContact({ data: { conversationId, contactId } });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: whatsappKeys.conversationsRoot });
       if (conversationId) {
@@ -122,10 +134,12 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
   };
 
   const textMutation = useMutation({
-    mutationFn: (value: string) =>
-      sendWhatsAppText({ data: { conversationId: conversationId!, text: value } }),
+    mutationFn: (value: string) => {
+      if (!conversationId) throw new Error("Selecione uma conversa.");
+      return sendWhatsAppText({ data: { conversationId, text: value } });
+    },
     onSuccess: async () => {
-      setText("");
+      setDrafts((previous) => ({ ...previous, [conversationKey]: "" }));
       await invalidate();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -133,10 +147,11 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
 
   const mediaMutation = useMutation({
     mutationFn: async (file: File) => {
+      if (!conversationId) throw new Error("Selecione uma conversa.");
       const base64 = await fileToBase64(file);
       return sendWhatsAppMedia({
         data: {
-          conversationId: conversationId!,
+          conversationId,
           type: mediaTypeFor(file),
           base64,
           mimeType: file.type || "application/octet-stream",
@@ -168,7 +183,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex shrink-0 flex-wrap items-center gap-3 border-b p-3 sm:p-4">
+      <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b p-3 sm:p-4">
         {onBack ? (
           <Button
             variant="ghost"
@@ -180,7 +195,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
             <ChevronLeft className="size-5" aria-hidden />
           </Button>
         ) : null}
-        <div className="min-w-0 flex-1">
+        <div className={onBack ? "min-w-0 flex-1" : "col-span-2 min-w-0 flex-1"}>
           <h2 className="truncate font-medium">{conversationTitle(conversation)}</h2>
           <p className="text-muted-foreground text-xs">
             {formatPhone(conversation.phone_number) || "Número indisponível"}
@@ -188,17 +203,24 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {conversation.contact_id ? (
-            <Button variant="outline" size="sm" onClick={() => setGenerateOpen(true)}>
-              <Sparkles className="mr-2 size-4" />
-              Gerar mensagem
-            </Button>
-          ) : null}
-          {conversation.contact_id ? (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/clientes/$contactId" params={{ contactId: conversation.contact_id }}>
-                Ver cliente
-              </Link>
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Opções da conversa">
+                  <Ellipsis className="size-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setGenerateOpen(true)}>
+                  <Sparkles className="size-4" />
+                  Gerar rascunho
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link to="/clientes/$contactId" params={{ contactId: conversation.contact_id }}>
+                    Ver cliente
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : (
             <>
               {suggestedContact ? (
@@ -305,6 +327,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
         </Button>
 
         <Textarea
+          id="conversation-message"
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={canSend ? "Escreva uma mensagem" : "Conecte o WhatsApp para enviar"}
