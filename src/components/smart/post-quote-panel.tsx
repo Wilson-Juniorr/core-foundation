@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Pause, Play, CalendarClock, Plus, Square, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -182,13 +183,35 @@ export function PostQuotePanel({
     ? postQuoteOperationalView({ run, action, reviews: reviews.length })
     : null;
   return (
-    <section className="space-y-4 border-y py-6" aria-label="Pós-cotação">
+    <section
+      className="space-y-5 rounded-xl border bg-card p-4 shadow-panel sm:p-5"
+      aria-label="Pós-cotação"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Pós-cotação</h2>
-        <span className="text-sm text-muted-foreground">
-          {status}
-          {run ? ` · ${run.contacts_done} de 8` : ""}
-        </span>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-primary">
+            Acompanhamento
+          </p>
+          <h2 className="mt-1 font-display text-lg font-bold">Pós-cotação</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant={
+              run?.status === "active"
+                ? "success"
+                : run?.status === "paused"
+                  ? "warning"
+                  : "outline"
+            }
+          >
+            {status}
+          </Badge>
+          {run && (
+            <span className="numeric text-xs font-semibold text-muted-foreground">
+              {run.contacts_done} de 8
+            </span>
+          )}
+        </div>
       </div>
       {query.isError && (
         <p className="text-sm text-destructive">Não foi possível consultar o acompanhamento.</p>
@@ -209,46 +232,65 @@ export function PostQuotePanel({
         </div>
       )}
       {!query.isPending && !query.isError && !live && openOpportunities.length > 0 && (
-        <div className="space-y-3">
-          <Select
-            value={selectedOpportunity?.id ?? ""}
-            onValueChange={(value) => {
-              setOpportunityId(value);
-              setContextNote("");
-              setHistoryIssue(undefined);
-            }}
-          >
-            <SelectTrigger aria-label="Oportunidade da cotação" className="w-full">
-              <SelectValue placeholder="Oportunidade da cotação" />
-            </SelectTrigger>
-            <SelectContent>
-              {openOpportunities.map((opportunity) => (
-                <SelectItem key={opportunity.id} value={opportunity.id}>
-                  {opportunity.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-sm text-muted-foreground">
-            Modo automático · suas aprovações e pendências continuam valendo.
+        <div className="space-y-4 rounded-lg border bg-muted/30 p-4">
+          {openOpportunities.length === 1 && selectedOpportunity && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Cotação selecionada</p>
+              <p className="mt-1 text-sm font-semibold">{selectedOpportunity.title}</p>
+            </div>
+          )}
+          {openOpportunities.length > 1 && (
+            <Select
+              value={selectedOpportunity?.id ?? ""}
+              onValueChange={(value) => {
+                setOpportunityId(value);
+                setContextNote("");
+                setHistoryIssue(undefined);
+              }}
+            >
+              <SelectTrigger aria-label="Oportunidade da cotação" className="w-full">
+                <SelectValue placeholder="Oportunidade da cotação" />
+              </SelectTrigger>
+              <SelectContent>
+                {openOpportunities.map((opportunity) => (
+                  <SelectItem key={opportunity.id} value={opportunity.id}>
+                    {opportunity.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Modo automático · aprovações, pausas e pendências continuam valendo.
           </p>
-          <p className="text-sm">
-            Primeiro retorno previsto: {formatDateTime(firstContactAt(new Date()).toISOString())} ·
-            São Paulo, após pelo menos 24h.
-          </p>
-          <label className="block space-y-1 text-sm">
-            <span>Contexto disponível · resumo opcional</span>
-            <Textarea
-              value={contextNote}
-              onChange={(e) => setContextNote(e.target.value)}
-              maxLength={POST_QUOTE_NOTE_MAX}
-              placeholder="Fatos da cotação e o que ficou combinado"
-            />
-          </label>
+          <div className="rounded-lg border bg-card p-3">
+            <p className="text-xs font-medium text-muted-foreground">Primeiro retorno previsto</p>
+            <p className="mt-1 text-sm font-semibold">
+              {formatDateTime(firstContactAt(new Date()).toISOString())} · São Paulo
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">Sempre após pelo menos 24 horas.</p>
+          </div>
+          <details className="rounded-lg border bg-card px-3 py-2 text-sm">
+            <summary className="min-h-8 cursor-pointer py-2 font-semibold">
+              Adicionar contexto da cotação · opcional
+            </summary>
+            <label className="block space-y-2 pb-2 pt-3">
+              <span className="text-xs text-muted-foreground">
+                Fatos da cotação e o que ficou combinado
+              </span>
+              <Textarea
+                value={contextNote}
+                onChange={(e) => setContextNote(e.target.value)}
+                maxLength={POST_QUOTE_NOTE_MAX}
+                placeholder="Ex.: opções enviadas e última resposta"
+              />
+            </label>
+          </details>
           <p className="text-xs text-muted-foreground">
             Histórico parcial não impede acompanhamento neutro. A data será confirmada após ativar.
           </p>
           <Button
+            className="min-h-11 w-full sm:w-auto"
             disabled={start.isPending || !selectedOpportunity || Boolean(historyInput)}
             onClick={() =>
               selectedOpportunity &&
@@ -317,14 +359,18 @@ export function PostQuotePanel({
         </div>
       )}
       {run && operational && (
-        <div className="grid gap-3 text-sm sm:grid-cols-2">
+        <div className="grid gap-4 rounded-lg border bg-muted/30 p-4 text-sm sm:grid-cols-2">
           <div>
-            <p className="text-muted-foreground">Próxima ação</p>
-            <p>{needsRecovery ? "Reavaliar com o contexto disponível" : operational.nextAction}</p>
+            <p className="text-xs font-medium text-muted-foreground">Próxima ação</p>
+            <p className="mt-1 font-semibold">
+              {needsRecovery ? "Reavaliar com o contexto disponível" : operational.nextAction}
+            </p>
           </div>
           <div>
-            <p className="text-muted-foreground">Quando · São Paulo</p>
-            <p>{operational.nextAt ? formatDateTime(operational.nextAt) : "Sem data programada"}</p>
+            <p className="text-xs font-medium text-muted-foreground">Quando · São Paulo</p>
+            <p className="mt-1 font-semibold">
+              {operational.nextAt ? formatDateTime(operational.nextAt) : "Sem data programada"}
+            </p>
           </div>
           <div>
             <p className="text-muted-foreground">Responsável</p>

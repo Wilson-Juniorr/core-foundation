@@ -33,7 +33,13 @@ const STATUS_LABEL: Record<string, string> = {
  * Quem conduz a conversa, por que o agente saiu, quando ele volta — e a caixa
  * para você conversar com o agente sobre este cliente.
  */
-export function AgentHandoffCard({ conversationId }: { conversationId: string | null }) {
+export function AgentHandoffCard({
+  conversationId,
+  compact = false,
+}: {
+  conversationId: string | null;
+  compact?: boolean;
+}) {
   const queryClient = useQueryClient();
   const view = useQuery(agentHandoffQuery(conversationId));
   const [text, setText] = useState("");
@@ -95,8 +101,8 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
   const data = view.data;
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
+    <Card className={compact ? "border-0 bg-transparent shadow-none" : undefined}>
+      <CardHeader className={compact ? "px-0 py-0" : "pb-3"}>
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           {data?.owner === "ai" ? (
             <Bot className="size-4 text-primary" />
@@ -114,7 +120,7 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
           ) : null}
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className={compact ? "space-y-4 px-0 pb-0 pt-4 text-sm" : "space-y-4 text-sm"}>
         {view.isError && (
           <ErrorState
             title="Não foi possível confirmar quem responde"
@@ -193,91 +199,96 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
               </div>
             )}
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setText("Aguardar até ");
-                    setPreview(null);
-                  }}
-                >
-                  Aguardar até…
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setText(
-                      "Tenho algo para responder. Não envie acompanhamento até eu resolver essa pendência.",
-                    );
-                    setPreview(null);
-                  }}
-                >
-                  <Hand className="mr-1 size-4" /> Tenho algo para responder
-                </Button>
-              </div>
-              <p className="flex items-center gap-1.5 font-medium">
-                <MessageSquareText className="size-4" /> Instruções para o agente
-              </p>
-              <Textarea
-                aria-label="Instrução e correção de contexto"
-                value={text}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  setPreview(null);
-                }}
-                rows={2}
-                maxLength={500}
-                placeholder='Ex.: "Volta a falar com ela segunda, ela tá vendo com o marido" ou "Não fala nada até eu mandar"'
-              />
-              {preview ? (
-                <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
-                  <p className="flex items-start gap-1.5">
-                    <Bot className="mt-0.5 size-4 shrink-0 text-primary" />
-                    {preview.reply}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
-                      {save.isPending ? <Loader2 className="mr-1 size-4 animate-spin" /> : null}
-                      Confirmar
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>
-                      Corrigir
-                    </Button>
-                  </div>
-                </div>
-              ) : (
+            <details className="rounded-lg border bg-card px-3 py-2" open={!compact}>
+              <summary className="min-h-8 cursor-pointer py-2 text-sm font-semibold">
+                Instruções e comandos avançados
+              </summary>
+              <div className="space-y-2 pb-2 pt-3">
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    disabled={text.trim().length < 3 || interpret.isPending}
-                    onClick={() => interpret.mutate()}
+                    variant="outline"
+                    onClick={() => {
+                      setText("Aguardar até ");
+                      setPreview(null);
+                    }}
                   >
-                    {interpret.isPending ? (
-                      <Loader2 className="mr-1 size-4 animate-spin" />
-                    ) : (
-                      <Send className="mr-1 size-4" />
-                    )}
-                    Enviar ao agente
+                    Aguardar até…
                   </Button>
-                  {data.owner === "ai" && data.hasSmartRun ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setText(
+                        "Tenho algo para responder. Não envie acompanhamento até eu resolver essa pendência.",
+                      );
+                      setPreview(null);
+                    }}
+                  >
+                    <Hand className="mr-1 size-4" /> Tenho algo para responder
+                  </Button>
+                </div>
+                <p className="flex items-center gap-1.5 font-medium">
+                  <MessageSquareText className="size-4" /> Instruções para o agente
+                </p>
+                <Textarea
+                  aria-label="Instrução e correção de contexto"
+                  value={text}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setPreview(null);
+                  }}
+                  rows={2}
+                  maxLength={500}
+                  placeholder='Ex.: "Volta a falar com ela segunda, ela tá vendo com o marido" ou "Não fala nada até eu mandar"'
+                />
+                {preview ? (
+                  <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
+                    <p className="flex items-start gap-1.5">
+                      <Bot className="mt-0.5 size-4 shrink-0 text-primary" />
+                      {preview.reply}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+                        {save.isPending ? <Loader2 className="mr-1 size-4 animate-spin" /> : null}
+                        Confirmar
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>
+                        Corrigir
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      variant="outline"
-                      disabled={interpret.isPending}
-                      onClick={() => {
-                        setText("Não fala nada com esse cliente até eu mandar");
-                        setPreview(null);
-                      }}
+                      disabled={text.trim().length < 3 || interpret.isPending}
+                      onClick={() => interpret.mutate()}
                     >
-                      <Hand className="mr-1 size-4" /> Segurar comigo
+                      {interpret.isPending ? (
+                        <Loader2 className="mr-1 size-4 animate-spin" />
+                      ) : (
+                        <Send className="mr-1 size-4" />
+                      )}
+                      Enviar ao agente
                     </Button>
-                  ) : null}
-                </div>
-              )}
-            </div>
+                    {data.owner === "ai" && data.hasSmartRun ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={interpret.isPending}
+                        onClick={() => {
+                          setText("Não fala nada com esse cliente até eu mandar");
+                          setPreview(null);
+                        }}
+                      >
+                        <Hand className="mr-1 size-4" /> Segurar comigo
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </details>
 
             {data.instructions.length > 0 ? (
               <ul className="space-y-2 border-t pt-3">

@@ -53,14 +53,14 @@ function DashboardPage() {
   return (
     <AppShell
       title="Hoje"
-      description={new Intl.DateTimeFormat("pt-BR", {
+      description={`${new Intl.DateTimeFormat("pt-BR", {
         timeZone: "America/Sao_Paulo",
         weekday: "long",
         day: "numeric",
         month: "long",
-      }).format(new Date())}
+      }).format(new Date())} · horários em São Paulo`}
     >
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-6xl">
         {failed ? (
           <ErrorState
             title="A fila não pôde ser confirmada"
@@ -72,7 +72,19 @@ function DashboardPage() {
         ) : loading ? (
           <LoadingState rows={6} />
         ) : (
-          <DailyQueueLists queues={queues} />
+          <DailyQueueLists
+            queues={queues}
+            coverage={{
+              contacts: contacts.data?.length ?? 0,
+              signals: signals.reduce((total, query) => total + (query.data?.length ?? 0), 0),
+              conversations: conversations.data?.length ?? 0,
+              opportunities: opportunities.data?.length ?? 0,
+              limitReached:
+                (contacts.data?.length ?? 0) >= 100 ||
+                (conversations.data?.length ?? 0) >= 200 ||
+                (opportunities.data?.length ?? 0) >= 500,
+            }}
+          />
         )}
         <div className="mt-6 flex flex-wrap gap-2 border-t pt-4">
           <Button asChild variant="ghost">

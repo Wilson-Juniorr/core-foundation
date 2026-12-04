@@ -183,7 +183,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b p-3 sm:p-4">
+      <header className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b bg-card px-3 py-3 sm:px-5 sm:py-4">
         {onBack ? (
           <Button
             variant="ghost"
@@ -196,7 +196,9 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
           </Button>
         ) : null}
         <div className={onBack ? "min-w-0 flex-1" : "col-span-2 min-w-0 flex-1"}>
-          <h2 className="truncate font-medium">{conversationTitle(conversation)}</h2>
+          <h2 className="truncate font-display text-base font-bold">
+            {conversationTitle(conversation)}
+          </h2>
           <p className="text-muted-foreground text-xs">
             {formatPhone(conversation.phone_number) || "Número indisponível"}
           </p>
@@ -260,7 +262,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
       ) : (
         <ul
           ref={listRef}
-          className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4"
+          className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-background p-4 sm:p-6"
         >
           {hasMore ? (
             <li className="flex justify-center pb-2">
@@ -281,7 +283,7 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
       )}
 
       <form
-        className="flex shrink-0 items-end gap-2 border-t p-3"
+        className="flex shrink-0 items-end gap-2 border-t bg-card p-3 sm:p-4"
         onSubmit={(event) => {
           event.preventDefault();
           const value = text.trim();
@@ -306,8 +308,9 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
         />
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
+          className="size-11 shrink-0"
           aria-label="Anexar arquivo"
           disabled={!canSend || sending}
           onClick={() => fileInputRef.current?.click()}
@@ -316,8 +319,9 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
         </Button>
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
+          className="size-11 shrink-0"
           aria-label="Gravar áudio"
           title="Gravar áudio"
           disabled={!canSend || sending}
@@ -330,15 +334,16 @@ export function ChatWindow({ detail, isLoading, canSend, onBack }: Props) {
           id="conversation-message"
           value={text}
           onChange={(event) => setText(event.target.value)}
-          placeholder={canSend ? "Escreva uma mensagem" : "Conecte o WhatsApp para enviar"}
+          placeholder={canSend ? "Mensagem" : "Conecte o WhatsApp para enviar"}
           aria-label="Mensagem"
           rows={1}
           disabled={!canSend || sending}
-          className="max-h-32 min-h-10 resize-none"
+          className="max-h-32 min-h-11 resize-none bg-background"
         />
         <Button
           type="submit"
           size="icon"
+          className="size-11 shrink-0"
           aria-label="Enviar mensagem"
           disabled={!canSend || sending}
         >

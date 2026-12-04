@@ -17,24 +17,22 @@ export function MessageBubble({ message }: { message: ConversationMessage }) {
     <li className={cn("flex", outbound ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "max-w-[85%] space-y-2 rounded-2xl px-3 py-2 text-sm shadow-sm sm:max-w-[70%]",
+          "max-w-[88%] space-y-2 rounded-2xl border px-3.5 py-2.5 text-sm leading-relaxed shadow-sm sm:max-w-[72%]",
           outbound
-            ? "bg-primary text-primary-foreground rounded-br-sm"
-            : "bg-muted text-foreground rounded-bl-sm",
+            ? "rounded-br-md border-primary bg-primary text-primary-foreground"
+            : "rounded-bl-md bg-card text-foreground",
         )}
       >
         {hasMedia && <MediaPreview message={message} />}
-
         {message.message_type === "unsupported" && !message.text_content && (
           <p className="text-xs italic opacity-80">Mensagem não suportada</p>
         )}
-
         {message.text_content && !legacyTranscript && (
           <p className="whitespace-pre-wrap break-words">{message.text_content}</p>
         )}
         {kind &&
           (media?.text || legacyTranscript ? (
-            <details className="rounded border border-current/20 p-2">
+            <details className="rounded-lg border border-current/20 p-2">
               <summary className="cursor-pointer text-xs">
                 {kind === "audio" ? "Transcrição" : "Conteúdo lido"}
                 {media?.status === "partial" ? " · parcial" : ""}
@@ -50,11 +48,10 @@ export function MessageBubble({ message }: { message: ConversationMessage }) {
                 : "Leitura de mídia pendente"}
             </p>
           ))}
-
         <p
           className={cn(
             "flex items-center justify-end gap-2 text-[11px]",
-            outbound ? "text-primary-foreground/80" : "text-muted-foreground",
+            outbound ? "text-primary-foreground/85" : "text-muted-foreground",
           )}
         >
           <time dateTime={message.sent_at}>{formatDateTime(message.sent_at)}</time>

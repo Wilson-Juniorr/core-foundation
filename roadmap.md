@@ -1,5 +1,9 @@
 # Operação diária — direção 3.0, preview antes de publicar
 
+- [x] Versão funcional anterior entregue no preview em 33d5520: três filas, navegação e acompanhamento contextual
+- [x] Transformação estética implementada no preview: sistema visual hierárquico e redesenho real de Hoje, Conversas, Clientes e Ficha
+- [x] Screenshots autenticados com fixtures em 1440px/375px; jornada, teclado, AA, vazio/erro/carregamento validados
+- [x] Evidências exportáveis em docs/verification/visual-redesign-review.md; commit para revisão visual, sem publicar
 - [x] Auditar jornadas sintéticas e registrar telas antes/depois e cliques observados
 - [x] Reutilizar /dashboard como Hoje: Precisa de você, Retornos de hoje, Acompanhamento automático; dados em lote, atrasado nunca enviado
 - [x] Navegação Hoje/Conversas/Clientes, demais em Mais, preservando links
@@ -9,7 +13,8 @@
 - [ ] Futuro: comercialização, equipe e faturamento (não implementados); cron/adoção legada continuam bloqueadores
 
 - [ ] Homologação dedicada: falha/conexão real, grandes bases, scroll entre conversas, edição de aprovação entre montagens; sem envio real nesta rodada
-- [x] Evidências: 253 testes, tipos OK, lint 0 erros/7 warnings, build harness OK; docs/verification/daily-ux-review.md
+- [x] Evidências funcionais anteriores: docs/verification/daily-ux-review.md
+- [x] Evidências visuais atuais: 253 testes, tipos OK, lint 0 erros/7 warnings, AA zero violações, build harness OK; docs/verification/visual-redesign-review.md
 
 # Evolução comercial — revisão antes de publicar
 

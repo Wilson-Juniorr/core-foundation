@@ -1,0 +1,133 @@
+
+ RUN  v3.2.7 /dev-server
+
+ ✓ src/lib/smart/post-quote-commercial.test.ts (27 tests) 766ms
+   ✓ commercial strategy through real decision and quality > without history offers comparison, one question and morning greeting  736ms
+ ✓ src/lib/smart/handoff.test.ts (27 tests) 474ms
+   ✓ decideReturn — travas > assunto de preço: IA pediu volta direta, vira 'avisa e espera seu ok'  456ms
+ ✓ src/lib/whatsapp/media-context.test.ts (5 tests) 685ms
+   ✓ leitura de mídia na fila de análise > processa 'document', preserva a legenda e entrega o texto à memória uma vez  613ms
+ ✓ src/lib/daily-operation.test.ts (12 tests) 28ms
+ ✓ src/lib/smart/post-quote-history.test.ts (4 tests) 27ms
+ ✓ src/lib/smart/date-rules.test.ts (20 tests) 483ms
+   ✓ post-quote date rules > 'me chama sexta' without a time uses 15h  470ms
+ ✓ src/lib/smart/post-quote-standard.test.ts (5 tests) 414ms
+   ✓ post-quote fallback uses real decision and quality > works without AI or history  397ms
+ ✓ src/lib/domain/post-sale.test.ts (6 tests) 2231ms
+   ✓ pós-venda > calculates seven calendar days across month, year and leap-day boundaries  365ms
+   ✓ pós-venda > applies the migration to existing rows and rejects inconsistent and concurrent changes  1844ms
+ ✓ src/lib/smart/post-quote-cadence.test.ts (9 tests) 13ms
+ ✓ src/lib/whatsapp/message-context.test.ts (4 tests) 5ms
+ ✓ src/lib/smart/post-quote-view.test.ts (4 tests) 5ms
+ ✓ src/lib/smart/pre-send.test.ts (4 tests) 3ms
+ ✓ src/lib/smart/stage-a.test.ts (4 tests) 431ms
+   ✓ Stage A safety regressions > disjoint windows cannot allow sending  421ms
+ ✓ src/components/smart/post-quote-panel.test.tsx (4 tests) 39ms
+ ✓ src/lib/smart/post-quote-opportunity.test.ts (6 tests) 4ms
+ ✓ src/lib/smart/quality.test.ts (4 tests) 4ms
+ ✓ src/lib/whatsapp/connection-state.test.ts (5 tests) 3ms
+ ✓ src/lib/ai/deal-sheet.test.ts (4 tests) 5ms
+stderr | src/lib/followup/tick.test.ts > agendador de follow-up > uma falha não impede recuperação, avaliação ou retomada das outras etapas
+dispatch_failed Error: falha
+    at [90m/dev-server/[39msrc/lib/followup/tick.test.ts:12:17
+    at runTickStages [90m(/dev-server/[39msrc/lib/followup/tick.ts:9:29[90m)[39m
+    at [90m/dev-server/[39msrc/lib/followup/tick.test.ts:7:26
+    at [90mfile:///dev-server/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///dev-server/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///dev-server/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///dev-server/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///dev-server/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:103:5)[39m
+
+ ✓ src/lib/followup/tick.test.ts (2 tests) 9ms
+ ✓ src/lib/smart/business-calendar.test.ts (4 tests) 372ms
+   ✓ calendário comercial > quinta + 'me chama daqui 3 dias' cai na segunda  369ms
+ ✓ src/lib/domain/contact-search.test.ts (7 tests) 4ms
+ ✓ src/lib/crm/ocr-parse.test.ts (3 tests) 9ms
+ ✓ src/lib/automation/touches.test.ts (5 tests) 5ms
+ ✓ src/lib/smart/stage-a.integration.test.ts (78 tests) 105445ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > activate → persist → execute → accepted → next; first Smart send stays active  2360ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > activates with the next date even when WhatsApp history is unavailable  1526ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > schedules without proposal history and keeps the attempt unspent until acceptance  1436ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > uses the consultant summary without forcing approval just for missing history  1385ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > keeps a scheduled action when history is unavailable and no new reply exists  1555ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > repairs an active cycle without an evaluation date but never resumes a manual pause  1469ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > recovers the former missing-history block without resetting the contact counter  1290ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > operational update does not stale text; real context changes atomically  1342ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > parallel evaluation creates one action  1291ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > discard decision when customer context changes during generation  1349ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > known reply allows return; new reply with same timestamp invalidates pending text  1306ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > eight accepted logical contacts idempotently close only cycle and preserve manual task  1224ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > uncertain attempt never counts or blindly resends; confirmed receipt reconciles once  1275ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > future approval retains appointment in PostgreSQL  1182ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > memory reads every batch beyond 400 without skipping equal timestamps  1287ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > classic sender still completes its last registered step  1227ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > pause and reschedule preserve accepted contact count  1177ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > simulation does not count or complete Smart run  1181ms
+   ✓ Stage A actual engine + isolated PostgreSQL + fake provider > proved failure does not count or complete the cycle  1267ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > me chama dia 32 persists a review barrier and prevents any provider call  1264ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > me chama dia 0 persists a review barrier and prevents any provider call  1226ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > me chama às 14h persists a review barrier and prevents any provider call  1222ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > me chama quinta dia 13/03/2026 às 14h25 persists a review barrier and prevents any provider call  1265ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > individual rescheduling preserves return-with-approval; no send before approval; accepted contact is 1 of 8  1243ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > permite ativar a política de pós-cotação apenas pelo fluxo dedicado  1188ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > a pausa manual vence uma volta automática já agendada  1209ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > uma resposta invalida o rascunho e o texto novo ainda precisa de aprovação  1281ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > encerra o pós-cotação quando a cliente recusa, preservando a oportunidade  1210ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recibo atrasado preserva o comando pause  1305ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recibo atrasado preserva o comando end  1330ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção indisponível preserva active, rascunhos e aprovação explícita  1291ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção indisponível preserva paused, rascunhos e aprovação explícita  1458ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção não toca tentativa incerta fora dos status pendentes: failed  1344ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção não toca tentativa incerta fora dos status pendentes: cancelled  1185ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção não toca tentativa incerta fora dos status pendentes: stale  1215ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > adoção não toca tentativa incerta fora dos status pendentes: sent  1185ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > repara aprovação órfã idempotentemente e preserva aprovação explícita e pausas  1267ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > full cycle: activate → first contact → prepared text → accepted → counted → next; opportunity task kept  1241ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > unreadable date blocks the cadence visibly until reviewed; count preserved  1229ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > uncertain send: weak confirmation keeps it blocked; written check resolves auditable, never resends  1296ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > uncertain send confirmed as delivered counts exactly once  1295ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > after the eighth contact no ninth action is prepared  1289ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > old Smart: executor does not reactivate a run the send just closed  1293ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > discards a newly received audio while the transport is preparing the send  1366ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > database guards the final claim against a late reply and duplicate dispatch  1324ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > safe neutral post-quote does not require approval only for low framing confidence  1439ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > explicit approval satisfies the same reviewed legacy confidence/audio barriers  1489ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > only media received after activation can require review: '2026-03-08T13:00:00Z'  1711ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > only media received after activation can require review: '2026-03-10T12:30:00Z'  1356ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > an elapsed customer commitment is not postponed by a new AI wait on every tick  1525ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > old pending text is reevaluated once, never mass-approved or sent; manual pause stays paused  1543ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > also reevaluates an old active legacy Smart draft without sending it  1569ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery never invalidates or retries an uncertain attempt  1337ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport accepted for reconciliation  1522ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport sent for reconciliation  1649ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport delivered for reconciliation  1606ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport read for reconciliation  1560ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport started for reconciliation  1572ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport uncertain for reconciliation  1448ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery preserves inconsistent transport unknown for reconciliation  1461ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > rejected with send_started_at evidence requires reconciliation  1420ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > rejected with message_id evidence requires reconciliation  1561ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > rejected with executed_at evidence requires reconciliation  1344ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > filters more than five unsafe transports before LIMIT, recovering the later eligible draft  1247ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > transport started wins between SELECT and UPDATE even with unchanged updated_at  1408ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > transport accepted wins between SELECT and UPDATE even with unchanged updated_at  1244ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > recovery winning the action lock prevents a later dispatcher from starting  1265ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > orphan recovery preserves unresolved transport in failed  1284ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > orphan recovery preserves unresolved transport in cancelled  1408ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > orphan recovery preserves unresolved transport in stale  1292ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > a greeting after human service gets a conservative contextual return instead of an orphan hold  1392ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > proved failure stays visible with reason and next attempt  1222ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > service completion preserves explicit approval instead of clearing it  1262ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > service completion cannot reactivate an explicit manual pause  1211ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > service completion preserves an explicit hold instruction without mutation  1177ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > generic return cannot discard pending human promise  1240ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > generic return cannot discard pending human date_review  1296ms
+   ✓ Stage A closing round (isolated, fake clock + provider) > real commercial decision and quality prepare one neutral logical contact in the existing engine  1229ms
+
+ Test Files  24 passed (24)
+      Tests  253 passed (253)
+   Start at  18:41:15
+   Duration  106.75s (transform 1.27s, setup 0ms, collect 3.54s, tests 111.46s, environment 5ms, prepare 2.03s)
+

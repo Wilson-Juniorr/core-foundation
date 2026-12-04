@@ -163,6 +163,10 @@ function ContactDetailPage() {
         .filter((item) => item.status === "won" && item.post_sale_stage && item.post_sale_due_on)
         .sort((a, b) => (a.post_sale_due_on ?? "").localeCompare(b.post_sale_due_on ?? ""))[0];
   const conversationId = conversation.data?.id ?? null;
+  const openOpportunities = opportunities.filter((item) => item.status === "open");
+  const nextOpportunity = [...openOpportunities].sort((a, b) =>
+    (a.next_action_at ?? "9999").localeCompare(b.next_action_at ?? "9999"),
+  )[0];
 
   return (
     <AppShell
@@ -170,7 +174,7 @@ function ContactDetailPage() {
       description={formatPhone(contact.phone) || contact.email || "Sem contato registrado"}
       actions={
         conversationId ? (
-          <Button asChild variant="outline">
+          <Button asChild>
             <Link to="/conversas" search={{ conversa: conversationId }}>
               <MessageSquare className="size-4" aria-hidden />
               Conversa
@@ -179,7 +183,7 @@ function ContactDetailPage() {
         ) : null
       }
     >
-      <div className="mx-auto max-w-5xl space-y-4">
+      <div className="mx-auto max-w-6xl space-y-5">
         <Link
           to="/clientes"
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
@@ -189,6 +193,49 @@ function ContactDetailPage() {
         </Link>
 
         {contact.is_archived && <Badge variant="secondary">Cliente arquivado</Badge>}
+
+        <section
+          className="grid gap-4 rounded-xl border bg-card p-4 shadow-panel sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5"
+          aria-label="Resumo do cliente"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-primary/10 font-display text-sm font-extrabold text-primary"
+              aria-hidden
+            >
+              {contact.name
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0])
+                .join("")
+                .toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-muted-foreground">Contato principal</p>
+              <p className="mt-1 truncate text-sm font-semibold">
+                {formatPhone(contact.phone) || contact.email || "Sem contato registrado"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {openOpportunities.length}{" "}
+                {openOpportunities.length === 1 ? "negociação aberta" : "negociações abertas"}
+                {contact.source ? ` · origem: ${contact.source}` : ""}
+              </p>
+            </div>
+          </div>
+          <div className="min-w-0 border-l-2 border-primary/30 pl-3 sm:max-w-sm">
+            <p className="text-xs font-medium text-muted-foreground">Próximo passo na negociação</p>
+            <p className="mt-1 text-sm font-semibold">
+              {nextOpportunity?.next_action_description ??
+                (nextOpportunity ? "Definir próxima ação" : "Nenhuma negociação aberta")}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {nextOpportunity?.next_action_at
+                ? `${formatDateTime(nextOpportunity.next_action_at)} · ${nextOpportunity.title}`
+                : (nextOpportunity?.title ?? "Abra Acompanhamento para configurar")}
+            </p>
+          </div>
+        </section>
 
         <Tabs
           value={aba ?? "resumo"}
@@ -203,124 +250,166 @@ function ContactDetailPage() {
         >
           <TabsList
             aria-label="Seções do cliente"
-            className="h-auto max-w-full flex-wrap justify-start gap-1"
+            className="h-auto w-full flex-nowrap justify-start gap-5 overflow-x-auto rounded-none border-b bg-transparent p-0"
           >
-            <TabsTrigger value="resumo">Resumo</TabsTrigger>
-            <TabsTrigger value="acompanhamento">Acompanhamento</TabsTrigger>
-            <TabsTrigger value="pos-venda">Pós-venda</TabsTrigger>
-            <TabsTrigger value="historico">Histórico</TabsTrigger>
-            <TabsTrigger value="dados">Dados</TabsTrigger>
+            <TabsTrigger
+              value="resumo"
+              className="min-h-11 rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+            >
+              Resumo
+            </TabsTrigger>
+            <TabsTrigger
+              value="acompanhamento"
+              className="min-h-11 rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+            >
+              Acompanhamento
+            </TabsTrigger>
+            <TabsTrigger
+              value="pos-venda"
+              className="min-h-11 rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+            >
+              Pós-venda
+            </TabsTrigger>
+            <TabsTrigger
+              value="historico"
+              className="min-h-11 rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+            >
+              Histórico
+            </TabsTrigger>
+            <TabsTrigger
+              value="dados"
+              className="min-h-11 rounded-none border-b-2 border-transparent px-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none"
+            >
+              Dados
+            </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="resumo" className="mt-4 space-y-4">
-            {nextPostSale?.post_sale_stage && nextPostSale.post_sale_due_on && (
-              <Link
-                to="/clientes/$contactId"
-                params={{ contactId }}
-                search={{ aba: "pos-venda" }}
-                className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm hover:border-primary/50"
-              >
-                <CalendarClock className="size-4 shrink-0 text-primary" aria-hidden />
-                <span>
-                  <span className="font-medium">{postSaleTask(nextPostSale.post_sale_stage)}</span>
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {displayPostSaleDay(nextPostSale.post_sale_due_on)}
+          <TabsContent
+            value="resumo"
+            className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(19rem,0.75fr)]"
+          >
+            <div className="min-w-0 space-y-4">
+              {nextPostSale?.post_sale_stage && nextPostSale.post_sale_due_on && (
+                <Link
+                  to="/clientes/$contactId"
+                  params={{ contactId }}
+                  search={{ aba: "pos-venda" }}
+                  className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 text-sm hover:border-primary/50"
+                >
+                  <CalendarClock className="size-4 shrink-0 text-primary" aria-hidden />
+                  <span>
+                    <span className="font-medium">
+                      {postSaleTask(nextPostSale.post_sale_stage)}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {displayPostSaleDay(nextPostSale.post_sale_due_on)}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            )}
-            <section className="overflow-hidden rounded-xl border bg-card">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5">
-                <h2 className="text-base font-semibold">Oportunidades</h2>
-                {!contact.is_archived && (
-                  <Button size="sm" onClick={() => setCreatingOpportunity(true)}>
-                    <Plus aria-hidden />
-                    Nova oportunidade
-                  </Button>
-                )}
-              </div>
-              {opportunities.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="Nenhuma oportunidade"
-                    description="As negociações deste cliente aparecem aqui."
-                  />
-                </div>
-              ) : (
-                <ul className="divide-y">
-                  {opportunities.map((opportunity) => (
-                    <li
-                      key={opportunity.id}
-                      className="flex items-start justify-between gap-2 px-4 py-3.5 sm:px-5"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <p className="break-words font-medium">{opportunity.title}</p>
-                          <Badge variant="secondary">
-                            {OPPORTUNITY_STATUS_LABELS[opportunity.status]}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {opportunity.stage_name} · {formatCurrency(opportunity.estimated_value)}
-                        </p>
-                        {opportunity.status === "open" && (
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                            {opportunity.next_action_description ?? "Próxima ação não definida"}
-                            {opportunity.next_action_at && (
-                              <NextActionBadge nextActionAt={opportunity.next_action_at} withDate />
-                            )}
-                          </div>
-                        )}
-                        {opportunity.status === "open" && opportunity.post_quote_next_at && (
-                          <p className="text-xs text-muted-foreground">
-                            Pós-cotação em {formatDateTime(opportunity.post_quote_next_at)}
-                          </p>
-                        )}
-                        {opportunity.status === "won" && opportunity.post_sale_stage && (
-                          <Link
-                            to="/clientes/$contactId"
-                            params={{ contactId }}
-                            search={{ aba: "pos-venda" }}
-                            className="text-sm text-primary hover:underline"
-                          >
-                            {POST_SALE_LABELS[opportunity.post_sale_stage]}
-                          </Link>
-                        )}
-                      </div>
-                      {opportunity.status === "open" && !contact.is_archived && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Ações de ${opportunity.title}`}
-                            >
-                              <Ellipsis className="size-4" aria-hidden />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setNextActionTarget(opportunity)}>
-                              Definir próxima ação
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => setStatusTarget({ opportunity, status: "won" })}
-                            >
-                              Marcar como ganha
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => setStatusTarget({ opportunity, status: "lost" })}
-                            >
-                              Marcar como perdida
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                </Link>
               )}
-            </section>
+              <section className="overflow-hidden rounded-xl border bg-card shadow-panel">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-5">
+                  <h2 className="text-base font-semibold">Oportunidades</h2>
+                  {!contact.is_archived && (
+                    <Button size="sm" onClick={() => setCreatingOpportunity(true)}>
+                      <Plus aria-hidden />
+                      Nova oportunidade
+                    </Button>
+                  )}
+                </div>
+                {opportunities.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState
+                      title="Nenhuma oportunidade"
+                      description="As negociações deste cliente aparecem aqui."
+                    />
+                  </div>
+                ) : (
+                  <ul className="divide-y">
+                    {opportunities.map((opportunity) => (
+                      <li
+                        key={opportunity.id}
+                        className="flex items-start justify-between gap-2 px-4 py-3.5 sm:px-5"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <p className="break-words font-medium">{opportunity.title}</p>
+                            <Badge variant="secondary">
+                              {OPPORTUNITY_STATUS_LABELS[opportunity.status]}
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground">
+                            {opportunity.stage_name} · {formatCurrency(opportunity.estimated_value)}
+                          </p>
+                          {opportunity.status === "open" && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                              {opportunity.next_action_description ?? "Próxima ação não definida"}
+                              {opportunity.next_action_at && (
+                                <NextActionBadge
+                                  nextActionAt={opportunity.next_action_at}
+                                  withDate
+                                />
+                              )}
+                            </div>
+                          )}
+                          {opportunity.status === "open" && opportunity.post_quote_next_at && (
+                            <p className="text-xs text-muted-foreground">
+                              Pós-cotação em {formatDateTime(opportunity.post_quote_next_at)}
+                            </p>
+                          )}
+                          {opportunity.status === "won" && opportunity.post_sale_stage && (
+                            <Link
+                              to="/clientes/$contactId"
+                              params={{ contactId }}
+                              search={{ aba: "pos-venda" }}
+                              className="text-sm text-primary hover:underline"
+                            >
+                              {POST_SALE_LABELS[opportunity.post_sale_stage]}
+                            </Link>
+                          )}
+                        </div>
+                        {opportunity.status === "open" && !contact.is_archived && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Ações de ${opportunity.title}`}
+                              >
+                                <Ellipsis className="size-4" aria-hidden />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => setNextActionTarget(opportunity)}>
+                                Definir próxima ação
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setStatusTarget({ opportunity, status: "won" })}
+                              >
+                                Marcar como ganha
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => setStatusTarget({ opportunity, status: "lost" })}
+                              >
+                                Marcar como perdida
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+            <div className="order-first min-w-0 lg:order-none">
+              <PostQuotePanel
+                contactId={contactId}
+                opportunities={opportunities}
+                onCreateOpportunity={() => setCreatingOpportunity(true)}
+              />
+            </div>
           </TabsContent>
 
           <TabsContent value="acompanhamento" className="mt-4 space-y-4">
@@ -531,7 +620,7 @@ function ContactDetailPage() {
 
 function ContactTools({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Collapsible className="rounded-lg border bg-card p-4">
+    <Collapsible className="rounded-xl border bg-card p-4 shadow-panel">
       <CollapsibleTrigger className="group flex w-full items-center justify-between gap-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
         {title}
         <ChevronDown className="size-4 group-data-[state=open]:rotate-180" aria-hidden />

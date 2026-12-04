@@ -21,37 +21,47 @@ export function ConversationFollowup({
 }) {
   const detail = useQuery(contactDetailQuery(contactId));
   const handoff = useQuery(agentHandoffQuery(conversationId));
-  if (detail.isPending) return <LoadingState rows={2} />;
-  if (detail.isError) return <ErrorState onRetry={() => detail.refetch()} />;
+  if (detail.isPending)
+    return (
+      <div className="p-5">
+        <LoadingState rows={2} />
+      </div>
+    );
+  if (detail.isError)
+    return (
+      <div className="p-5">
+        <ErrorState onRetry={() => detail.refetch()} />
+      </div>
+    );
   if (detail.data.contact.is_archived)
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="p-5 text-sm text-muted-foreground">
         Cliente arquivado. Confira os dados na ficha antes de acompanhar.
       </p>
     );
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 p-4">
       {handoff.data?.customerWaiting && (
-        <Button className="mt-4 min-h-11 w-full" onClick={onReply}>
+        <Button className="min-h-11 w-full" onClick={onReply}>
           Responder cliente
         </Button>
       )}
-      <SmartControlCard conversationId={conversationId} compact />
       <PostQuotePanel
         contactId={contactId}
         opportunities={detail.data.opportunities}
         onCreateOpportunity={() => {}}
         createOpportunityAction={
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="w-full">
             <Link to="/clientes/$contactId" params={{ contactId }} search={{ aba: "resumo" }}>
               Cadastrar oportunidade na ficha
             </Link>
           </Button>
         }
       />
-      <AgentHandoffCard conversationId={conversationId} />
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer py-2 text-sm font-medium">
+      <SmartControlCard conversationId={conversationId} compact />
+      <AgentHandoffCard conversationId={conversationId} compact />
+      <details className="rounded-xl border bg-card px-4 py-3">
+        <summary className="min-h-8 cursor-pointer py-2 text-sm font-semibold">
           Outros fluxos e agendamentos
         </summary>
         <div className="pt-3">

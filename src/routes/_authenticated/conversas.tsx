@@ -89,7 +89,7 @@ function ConversasPage() {
   return (
     <AppShell
       title="Conversas"
-      description="Atendimento no WhatsApp"
+      description="Histórico, resposta e próximo passo em um só lugar"
       actions={
         selectedId && detail.data?.conversation.contact_id ? (
           <Sheet key={selectedId} open={contextOpen} onOpenChange={setContextOpen}>
@@ -126,7 +126,7 @@ function ConversasPage() {
         ) : null
       }
     >
-      <div className="flex h-[calc(100dvh-11rem)] min-h-[24rem] flex-col gap-4">
+      <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[28rem] w-full max-w-[1600px] flex-col gap-4 sm:h-[calc(100dvh-10.5rem)] sm:min-h-[30rem]">
         {connection.data && ["not_configured", "connecting"].includes(connection.data.status) && (
           <p className="bg-muted text-muted-foreground shrink-0 rounded-md border px-4 py-3 text-sm">
             Conecte o WhatsApp em Configurações para enviar mensagens.
@@ -146,7 +146,7 @@ function ConversasPage() {
             description="Conecte o WhatsApp em Configurações e importe o histórico recente para começar."
           />
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border md:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-xl border bg-card shadow-panel md:grid-cols-[17rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
             <div className={selectedId ? "hidden min-h-0 border-r md:block" : "min-h-0 border-r"}>
               <ConversationList
                 conversations={conversations.data ?? []}
@@ -167,16 +167,24 @@ function ConversasPage() {
               />
             </div>
             <aside
-              className="hidden min-h-0 min-w-0 overflow-y-auto border-l bg-card px-4 xl:block"
+              className="hidden min-h-0 min-w-0 overflow-y-auto border-l bg-background xl:block"
               aria-label="Acompanhamento da conversa"
             >
               {selectedId && detail.data?.conversation.contact_id ? (
-                <ConversationFollowup
-                  onReply={replyFromPanel}
-                  key={selectedId}
-                  contactId={detail.data.conversation.contact_id}
-                  conversationId={selectedId}
-                />
+                <>
+                  <div className="border-b bg-card px-5 py-4">
+                    <h2 className="font-display text-base font-bold">Acompanhamento</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Contexto e próximo passo desta negociação.
+                    </p>
+                  </div>
+                  <ConversationFollowup
+                    onReply={replyFromPanel}
+                    key={selectedId}
+                    contactId={detail.data.conversation.contact_id}
+                    conversationId={selectedId}
+                  />
+                </>
               ) : (
                 <p className="py-6 text-sm text-muted-foreground">
                   Selecione uma conversa vinculada a um cliente.

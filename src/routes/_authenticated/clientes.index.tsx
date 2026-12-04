@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Camera, Plus, Search } from "lucide-react";
+import { ArrowRight, Camera, ChevronRight, Plus, Search, UsersRound } from "lucide-react";
 import { useState } from "react";
 
 import { AppShell } from "@/components/app-shell";
@@ -26,7 +26,7 @@ import {
 const spFormat = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
   day: "2-digit",
-  month: "2-digit",
+  month: "short",
   hour: "2-digit",
   minute: "2-digit",
 });
@@ -51,6 +51,16 @@ export const Route = createFileRoute("/_authenticated/clientes/")({
   component: ContactsPage,
 });
 
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+}
+
 function ContactsPage() {
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -71,61 +81,88 @@ function ContactsPage() {
   return (
     <AppShell
       title="Clientes"
-      description="Todo cliente cadastrado uma única vez, com histórico preservado."
+      description="Acompanhamento e próximos passos da sua base"
       actions={
-        <div className="flex flex-wrap gap-2">
+        <>
           <Button variant="outline" onClick={() => setReading(true)}>
-            <Camera className="size-4" />
+            <Camera aria-hidden />
             Cadastrar por print
           </Button>
           <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" />
+            <Plus aria-hidden />
             Novo cliente
           </Button>
-        </div>
+        </>
       }
     >
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="relative min-w-56 flex-1">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <div className="mx-auto max-w-6xl space-y-5">
+        <section
+          className="grid gap-3 rounded-xl border bg-card p-4 shadow-panel sm:grid-cols-[minmax(0,1fr)_auto]"
+          aria-label="Busca e filtros de clientes"
+        >
+          <div className="relative min-w-0">
+            <Search
+              className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
             <Input
-              className="pl-9"
+              className="bg-background pl-9"
               placeholder="Buscar por nome, telefone ou e-mail"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               aria-label="Buscar clientes"
             />
           </div>
-          <div className="flex items-center gap-2">
-            <Switch
-              id="include-archived"
-              checked={includeArchived}
-              onCheckedChange={setIncludeArchived}
-            />
-            <Label htmlFor="include-archived" className="text-sm text-muted-foreground">
-              Mostrar arquivados
-            </Label>
+          <div className="grid gap-3 sm:grid-cols-[auto_minmax(12rem,1fr)] sm:items-center">
+            <div className="flex min-h-10 items-center gap-2 px-1">
+              <Switch
+                id="include-archived"
+                checked={includeArchived}
+                onCheckedChange={setIncludeArchived}
+              />
+              <Label htmlFor="include-archived" className="text-sm text-muted-foreground">
+                Mostrar arquivados
+              </Label>
+            </div>
+            <Select
+              value={operationFilter}
+              onValueChange={(value) => setOperationFilter(value as typeof operationFilter)}
+            >
+              <SelectTrigger
+                aria-label="Filtrar acompanhamento"
+                className="h-10 w-full bg-background"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os acompanhamentos</SelectItem>
+                <SelectItem value="needs_you">Precisa de você</SelectItem>
+                <SelectItem value="automatic">Automático</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <Select
-            value={operationFilter}
-            onValueChange={(value) => setOperationFilter(value as typeof operationFilter)}
-          >
-            <SelectTrigger aria-label="Filtrar acompanhamento" className="w-full sm:w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos os acompanhamentos</SelectItem>
-              <SelectItem value="needs_you">Precisa de você</SelectItem>
-              <SelectItem value="automatic">Automático</SelectItem>
-            </SelectContent>
-          </Select>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <UsersRound className="size-4 text-primary" aria-hidden />
+            {visibleContacts.length}{" "}
+            {visibleContacts.length === 1 ? "cliente nesta visão" : "clientes nesta visão"}
+          </p>
+          {(contacts.data?.length ?? 0) >= 100 && (
+            <p className="text-xs text-warning-foreground">
+              Limite de 100 clientes por consulta; refine a busca para conferir a base.
+            </p>
+          )}
         </div>
 
         {signals.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            Não foi possível carregar os sinais de acompanhamento. Os clientes continuam visíveis;
-            tente atualizar antes de filtrar.
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          >
+            Não foi possível confirmar o acompanhamento. Os clientes continuam visíveis; atualize
+            antes de filtrar.
           </p>
         )}
 
@@ -143,7 +180,7 @@ function ContactsPage() {
             }
             action={
               <Button onClick={() => setCreating(true)}>
-                <Plus className="size-4" />
+                <Plus aria-hidden />
                 Novo cliente
               </Button>
             }
@@ -154,75 +191,123 @@ function ContactsPage() {
             description="Altere o filtro de acompanhamento para ver os demais clientes."
           />
         ) : (
-          <ul className="divide-y rounded-lg border">
-            {visibleContacts.map((contact) => (
-              <li key={contact.id}>
-                <Link
-                  to="/clientes/$contactId"
-                  params={{ contactId: contact.id }}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-secondary/50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{contact.name}</p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {formatPhone(contact.phone) || contact.email || "Sem contato registrado"}
-                    </p>
-                    {(() => {
-                      const operational = postQuoteOperationalView(
-                        signalById.get(contact.id)?.post_quote,
-                      );
-                      if (!operational) return null;
-                      return (
-                        <div className="mt-2 max-w-xl text-xs text-muted-foreground">
-                          <p>
-                            <span className="font-medium text-foreground">
-                              {operational.nextAction}
-                            </span>
-                            {operational.nextAt
-                              ? ` · ${spFormat.format(new Date(operational.nextAt))} (São Paulo)`
-                              : " · sem data"}
+          <section
+            className="overflow-hidden rounded-xl border bg-card shadow-panel"
+            aria-label="Lista de clientes"
+          >
+            <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(11rem,0.65fr)_2rem] gap-5 border-b bg-muted/40 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground lg:grid">
+              <span>Cliente</span>
+              <span>Acompanhamento</span>
+              <span>Próximo contato</span>
+              <span className="sr-only">Abrir</span>
+            </div>
+            <ul className="divide-y">
+              {visibleContacts.map((contact) => {
+                const signal = signalById.get(contact.id);
+                const operational = postQuoteOperationalView(signal?.post_quote);
+                const needsYou = operational?.mode === "needs_you";
+                const primaryAction =
+                  needsYou && signal?.post_quote?.run.next_contact_responsible === "human";
+                return (
+                  <li key={contact.id}>
+                    <Link
+                      to="/clientes/$contactId"
+                      params={{ contactId: contact.id }}
+                      search={{ aba: primaryAction ? "acompanhamento" : undefined }}
+                      className="group grid min-w-0 gap-4 px-4 py-4 transition-colors hover:bg-accent/45 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(11rem,0.65fr)_2rem] lg:items-center lg:gap-5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary font-display text-xs font-extrabold text-secondary-foreground"
+                          aria-hidden
+                        >
+                          {initials(contact.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-[15px] font-bold group-hover:text-primary">
+                            {contact.name}
                           </p>
-                          <p className="line-clamp-2">
-                            {operational.reason} · Responsável: {operational.responsible}
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {formatPhone(contact.phone) ||
+                              contact.email ||
+                              "Sem contato registrado"}
                           </p>
-                          {operational.lastAcceptedAt && (
-                            <p>
-                              Último contato aceito:{" "}
-                              {spFormat.format(new Date(operational.lastAcceptedAt))}
-                            </p>
+                          {contact.is_archived && (
+                            <Badge variant="outline" className="mt-2">
+                              Arquivado
+                            </Badge>
                           )}
                         </div>
-                      );
-                    })()}
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
-                    {(() => {
-                      const signal = signalById.get(contact.id);
-                      if (!signal) return null;
-                      const operational = postQuoteOperationalView(signal.post_quote);
-                      return (
-                        <>
-                          {operational?.mode === "needs_you" ? (
-                            <Badge variant="destructive">Precisa de você</Badge>
-                          ) : operational?.mode === "automatic" ? (
-                            <Badge variant="secondary">Automático</Badge>
-                          ) : null}
-                          {signal.blocked_actions > 0 ? (
-                            <Badge variant="destructive">Follow-up bloqueado</Badge>
-                          ) : signal.followup_status === "active" ? (
-                            <Badge>Follow-up ativo</Badge>
-                          ) : signal.followup_status === "paused" ? (
-                            <Badge variant="secondary">Follow-up pausado</Badge>
-                          ) : null}
-                        </>
-                      );
-                    })()}
-                    {contact.is_archived ? <Badge variant="outline">Arquivado</Badge> : null}
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                      </div>
+                      <div className="min-w-0">
+                        {operational ? (
+                          <>
+                            <Badge
+                              variant={
+                                needsYou
+                                  ? "destructive"
+                                  : operational.mode === "automatic"
+                                    ? "success"
+                                    : "outline"
+                              }
+                            >
+                              {needsYou
+                                ? "Precisa de você"
+                                : operational.mode === "automatic"
+                                  ? "Automático"
+                                  : "Encerrado"}
+                            </Badge>
+                            <p className="mt-2 truncate text-sm font-semibold">
+                              {operational.nextAction.replace("follow-up", "contato")}
+                            </p>
+                            <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                              {operational.reason}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <Badge variant="outline">Sem acompanhamento</Badge>
+                            <p className="mt-2 text-sm text-muted-foreground">
+                              Abra a ficha para configurar
+                            </p>
+                          </>
+                        )}
+                        {signal?.followup_status === "paused" && (
+                          <p className="mt-1 text-xs font-medium text-warning-foreground">
+                            Acompanhamento pausado
+                          </p>
+                        )}
+                        {(signal?.blocked_actions ?? 0) > 0 && (
+                          <p className="mt-1 text-xs font-medium text-destructive">
+                            Bloqueio para revisar
+                          </p>
+                        )}
+                      </div>
+                      <div className="min-w-0 border-l-2 pl-3 lg:border-l-0 lg:pl-0">
+                        <p className="text-xs text-muted-foreground">Próximo contato · SP</p>
+                        <p className="mt-1 text-sm font-semibold">
+                          {operational?.nextAt
+                            ? spFormat.format(new Date(operational.nextAt))
+                            : "Sem data definida"}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {operational?.responsible ?? "Você"}
+                        </p>
+                      </div>
+                      <span className="hidden size-8 place-items-center rounded-full text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground lg:grid">
+                        <ChevronRight className="size-4" aria-hidden />
+                        <span className="sr-only">Abrir cliente</span>
+                      </span>
+                      <span className="flex items-center gap-1 text-sm font-semibold text-primary lg:hidden">
+                        Abrir ficha
+                        <ArrowRight className="size-4" aria-hidden />
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
       </div>
 

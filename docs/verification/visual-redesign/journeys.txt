@@ -1,0 +1,3 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+{"viewport": 1440, "journeys": "messages; keyboard filters; search; activation; return; blocked resolution; loading/error/empty", "page_errors": []}
+{"viewport": 375, "journeys": "messages; keyboard filters; search; activation; return; blocked resolution; loading/error/empty", "page_errors": []}

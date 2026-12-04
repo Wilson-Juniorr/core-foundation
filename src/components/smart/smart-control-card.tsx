@@ -84,14 +84,21 @@ export function SmartControlCard({
   if (!control && !run && commitments.length === 0 && pending.length === 0) return null;
 
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+    <Card className={compact ? "border-0 bg-transparent shadow-none" : undefined}>
+      <CardHeader
+        className={
+          compact
+            ? "flex-row items-center justify-between gap-2 px-0 py-0"
+            : "flex flex-row items-center justify-between gap-2 pb-3"
+        }
+      >
         <CardTitle className="flex items-center gap-2 text-base">
-          <Brain className="size-4" /> Contexto do acompanhamento
+          <Brain className="size-4 text-primary" />{" "}
+          {compact ? "Situação da negociação" : "Contexto do acompanhamento"}
         </CardTitle>
         {run && <Badge variant="secondary">{AUTONOMY_LABELS[run.autonomy]}</Badge>}
       </CardHeader>
-      <CardContent className="space-y-4 text-sm">
+      <CardContent className={compact ? "space-y-4 px-0 pb-0 pt-4 text-sm" : "space-y-4 text-sm"}>
         {control && !compact && (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">

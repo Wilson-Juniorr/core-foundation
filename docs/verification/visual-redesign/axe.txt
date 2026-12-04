@@ -1,0 +1,19 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+AXE 1440 today []
+1440 today overflow False errors []
+AXE 1440 conversations []
+1440 conversations overflow False errors []
+AXE 1440 clients []
+1440 clients overflow False errors []
+AXE 1440 contact []
+1440 contact overflow False errors []
+{"viewport": 1440, "captures": 4, "page_errors": []}
+AXE 375 today []
+375 today overflow False errors []
+AXE 375 conversations []
+375 conversations overflow False errors []
+AXE 375 clients []
+375 clients overflow False errors []
+AXE 375 contact []
+375 contact overflow False errors []
+{"viewport": 375, "captures": 4, "page_errors": []}
