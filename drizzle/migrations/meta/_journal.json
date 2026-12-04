@@ -78,6 +78,13 @@
       "when": 1794946725187,
       "tag": "0010_post_quote_late_receipt",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796426261211,
+      "tag": "0011_post_quote_activation_idempotency",
+      "breakpoints": true
     }
   ]
 }

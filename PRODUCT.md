@@ -17,6 +17,7 @@ A disponibilidade de um fluxo na interface depende da configuração e da versã
 
 ## Regras de aceitação
 
+- Ativar o pós-cotação arma a intenção e a agenda sem enviar na hora, mesmo após conversa recente. O primeiro retorno usa evidências fixas, no mínimo 24 horas, dias úteis e a janela permitida; pendência humana real permanece identificada e não vira envio ao vencer o cooldown.
 - Uma mensagem vencida, invalidada por nova resposta ou ainda pendente de aprovação precisa ser bloqueada conforme a política aplicável.
 - O agente respeita a janela de envio, o pedido de parada e a responsabilidade do consultor. A cadência conta contatos aceitos pelo provedor.
 - Um envio incerto precisa ficar visível e aguardar confirmação. Evite nova tentativa antes de saber o que ocorreu com a anterior.

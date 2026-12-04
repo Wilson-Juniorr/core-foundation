@@ -2,7 +2,13 @@
  * Política de cadência pós-cotação (post_quote_v1). Funções puras, testadas.
  * Instantes em UTC; regras calculadas na data local do fuso comercial.
  */
-import { DEFAULT_TIMEZONE, zonedParts } from "@/lib/followup/time";
+import {
+  DEFAULT_TIMEZONE,
+  isWithinWindow,
+  nextAllowedInstant,
+  zonedParts,
+  type SendWindow,
+} from "@/lib/followup/time";
 import { isBusinessDay } from "./business-calendar";
 
 export const POST_QUOTE_POLICY = "post_quote_v1";
@@ -61,28 +67,55 @@ export function localInstant(
   return new Date(guess);
 }
 
-function atLocalHour(date: Date, hour: number, timezone: string): Date {
+function atLocalHour(date: Date, hour: number, timezone: string, minute = 0): Date {
   const p = zonedParts(date, timezone);
-  return localInstant(p.year, p.month, p.day, hour, 0, timezone);
+  return localInstant(p.year, p.month, p.day, hour, minute, timezone);
 }
 
 /** Avança dia a dia (mantendo a hora local) até um dia permitido. */
-export function nextAllowedDayAt(date: Date, hour: number, timezone = DEFAULT_TIMEZONE): Date {
-  let current = atLocalHour(date, hour, timezone);
+export function nextAllowedDayAt(
+  date: Date,
+  hour: number,
+  timezone = DEFAULT_TIMEZONE,
+  minute = 0,
+): Date {
+  let current = atLocalHour(date, hour, timezone, minute);
   for (let i = 0; i < 15 && !isBusinessDay(current, timezone); i += 1) {
-    current = atLocalHour(new Date(current.getTime() + DAY_MS), hour, timezone);
+    current = atLocalHour(new Date(current.getTime() + DAY_MS), hour, timezone, minute);
   }
   return current;
 }
 
+/** Primeiro horário útil a partir de um piso fixo, preferindo 10h locais. */
+export function firstContactNotBefore(
+  notBefore: Date,
+  timezone = DEFAULT_TIMEZONE,
+  window: SendWindow | null = null,
+): Date {
+  const ten = nextAllowedDayAt(notBefore, 10, timezone);
+  const preferred =
+    window && !isWithinWindow(ten, window, timezone)
+      ? { hour: Math.floor((window.startMinutes % 1440) / 60), minute: window.startMinutes % 60 }
+      : { hour: 10, minute: 0 };
+  let candidate = nextAllowedDayAt(notBefore, preferred.hour, timezone, preferred.minute);
+  for (let index = 0; index < 20; index += 1) {
+    candidate = nextAllowedInstant(candidate, window, timezone);
+    if (candidate.getTime() >= notBefore.getTime() && isBusinessDay(candidate, timezone)) {
+      return candidate;
+    }
+    candidate = nextAllowedDayAt(
+      new Date(candidate.getTime() + DAY_MS),
+      preferred.hour,
+      timezone,
+      preferred.minute,
+    );
+  }
+  throw new Error("Não foi possível encontrar um dia útil para o primeiro retorno.");
+}
+
 /** Primeiro contato: primeiro dia permitido às 10h com instante >= ativação + 24h. */
 export function firstContactAt(activatedAt: Date, timezone = DEFAULT_TIMEZONE): Date {
-  const min = activatedAt.getTime() + 24 * HOUR_MS;
-  let candidate = nextAllowedDayAt(activatedAt, 10, timezone);
-  for (let i = 0; i < 20 && candidate.getTime() < min; i += 1) {
-    candidate = nextAllowedDayAt(new Date(candidate.getTime() + DAY_MS), 10, timezone);
-  }
-  return candidate;
+  return firstContactNotBefore(new Date(activatedAt.getTime() + 24 * HOUR_MS), timezone);
 }
 
 /**

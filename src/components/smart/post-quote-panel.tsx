@@ -42,7 +42,7 @@ const spFormat = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 const formatDateTime = (value: string) => spFormat.format(new Date(value)).replace(", ", " às ");
-import { firstContactAt, localInstant } from "@/lib/smart/post-quote-cadence";
+import { isPostQuoteManuallyPaused, localInstant } from "@/lib/smart/post-quote-cadence";
 import { postQuoteOperationalView } from "@/lib/smart/post-quote-view";
 export function PostQuotePanel({
   contactId,
@@ -101,9 +101,11 @@ export function PostQuotePanel({
       toast.success(
         result.status === "recovered"
           ? "Acompanhamento retomado com o contexto disponível."
-          : result.status === "adopted"
-            ? "Política atual adotada sem zerar contatos ou retomar pausas. A próxima data aparece na ficha."
-            : "Pós-cotação ativado. A próxima data aparece na ficha; o histórico será usado quando disponível.",
+          : result.status === "existing"
+            ? "O acompanhamento já estava armado. A agenda e a contagem foram preservadas."
+            : result.status === "adopted"
+              ? "Política atual adotada sem zerar contatos ou retomar pausas. A próxima data aparece na ficha."
+              : "Acompanhamento armado, sem enviar mensagem agora. A próxima data e o motivo estão na ficha.",
       );
     },
     onError: (e) => toast.error(e.message),
@@ -173,7 +175,9 @@ export function PostQuotePanel({
       : run?.status === "active"
         ? "Ativo"
         : run?.status === "paused"
-          ? "Pausado"
+          ? isPostQuoteManuallyPaused(run)
+            ? "Pausado por você"
+            : "Aguardando você"
           : run?.status === "completed"
             ? "Ciclo concluído"
             : run
@@ -182,6 +186,12 @@ export function PostQuotePanel({
   const operational = run
     ? postQuoteOperationalView({ run, action, reviews: reviews.length })
     : null;
+  const humanHold = Boolean(
+    run &&
+    run.status === "paused" &&
+    run.next_contact_responsible === "human" &&
+    !isPostQuoteManuallyPaused(run),
+  );
   return (
     <section
       className="space-y-5 rounded-xl border bg-card p-4 shadow-panel sm:p-5"
@@ -265,18 +275,33 @@ export function PostQuotePanel({
           </p>
           <div className="rounded-lg border bg-card p-3">
             <p className="text-xs font-medium text-muted-foreground">Primeiro retorno previsto</p>
-            <p className="mt-1 text-sm font-semibold">
-              {formatDateTime(firstContactAt(new Date()).toISOString())} · São Paulo
+            {query.data?.activationPlan ? (
+              <>
+                <p className="mt-1 text-sm font-semibold">
+                  {formatDateTime(String(query.data.activationPlan.at))} · São Paulo
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {String(query.data.activationPlan.reason)}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {query.data?.activationPlanError ??
+                  "A data será calculada com a conversa e os combinados disponíveis."}
+              </p>
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">
+              Ativar só arma o acompanhamento; nenhuma mensagem é enviada nesta ação.
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">Sempre após pelo menos 24 horas.</p>
           </div>
           <details className="rounded-lg border bg-card px-3 py-2 text-sm">
             <summary className="min-h-8 cursor-pointer py-2 font-semibold">
-              Adicionar contexto da cotação · opcional
+              O que ficou combinado? · opcional
             </summary>
             <label className="block space-y-2 pb-2 pt-3">
               <span className="text-xs text-muted-foreground">
-                Fatos da cotação e o que ficou combinado
+                Registre fatos da cotação ou do atendimento, sem obrigatoriedade por falta de
+                histórico
               </span>
               <Textarea
                 value={contextNote}
@@ -291,7 +316,12 @@ export function PostQuotePanel({
           </p>
           <Button
             className="min-h-11 w-full sm:w-auto"
-            disabled={start.isPending || !selectedOpportunity || Boolean(historyInput)}
+            disabled={
+              start.isPending ||
+              !selectedOpportunity ||
+              Boolean(historyInput) ||
+              Boolean(query.data?.activationPlanError)
+            }
             onClick={() =>
               selectedOpportunity &&
               start.mutate({
@@ -469,14 +499,19 @@ export function PostQuotePanel({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuItem
+              disabled={humanHold}
               onSelect={() => change.mutate(run.status === "paused" ? "resume" : "pause")}
             >
               <Pause className="size-4" />
-              {run.status === "paused" ? "Solicitar retomada" : "Pausar"}
+              {humanHold
+                ? "Resolva a pendência para retomar"
+                : run.status === "paused"
+                  ? "Solicitar retomada"
+                  : "Pausar"}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setRescheduling(true)}>
+            <DropdownMenuItem disabled={humanHold} onSelect={() => setRescheduling(true)}>
               <CalendarClock className="size-4" />
-              Reagendar
+              {humanHold ? "Reagendar após resolver" : "Reagendar"}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => {

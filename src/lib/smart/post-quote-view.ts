@@ -4,6 +4,8 @@ export type PostQuoteRunView = {
   next_contact_reason: string | null;
   next_contact_responsible: string | null;
   last_contact_accepted_at: string | null;
+  stop_reason?: string | null;
+  smart_state?: string | null;
 };
 
 export type PostQuoteActionView = {
@@ -32,26 +34,32 @@ export function postQuoteOperationalView(signal: PostQuoteSignal | null | undefi
     action?.status === "needs_approval" ||
     (action?.status === "blocked" && !uncertain);
   const closed = ["completed", "cancelled", "stopped", "failed"].includes(run.status);
+  const pausedForHuman =
+    run.status === "paused" &&
+    run.next_contact_responsible === "human" &&
+    run.stop_reason !== "post_quote_manual_pause";
 
   const nextAction = uncertain
     ? "Confirmar tentativa de envio"
     : reviews > 0
       ? "Revisar data mencionada"
-      : run.status === "paused"
-        ? "Retomar ou reagendar"
-        : action?.status === "needs_approval"
-          ? "Revisar e aprovar mensagem"
-          : action?.status === "processing"
-            ? "Confirmar execução"
-            : action?.status === "blocked"
-              ? "Revisar bloqueio"
-              : closed
-                ? "Nenhuma ação pendente"
-                : run.next_contact_responsible === "human"
-                  ? "Responder cliente"
-                  : action?.status === "scheduled"
-                    ? "Follow-up automático"
-                    : "Avaliar próximo follow-up";
+      : pausedForHuman
+        ? "Resolver pendência com você"
+        : run.status === "paused"
+          ? "Retomar ou reagendar"
+          : action?.status === "needs_approval"
+            ? "Revisar e aprovar mensagem"
+            : action?.status === "processing"
+              ? "Confirmar execução"
+              : action?.status === "blocked"
+                ? "Revisar bloqueio"
+                : closed
+                  ? "Nenhuma ação pendente"
+                  : run.next_contact_responsible === "human"
+                    ? "Responder cliente"
+                    : action?.status === "scheduled"
+                      ? "Follow-up automático"
+                      : "Avaliar próximo follow-up";
 
   const responsible = closed
     ? "Ninguém"

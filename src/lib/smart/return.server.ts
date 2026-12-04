@@ -146,7 +146,7 @@ async function resumableRuns(db: Admin, conversationId: string, manually = false
   const { data, error } = await db
     .from("followup_runs")
     .select(
-      "id, user_id, contact_id, opportunity_id, status, smart_state, policy_key, stop_reason, next_contact_reason, updated_at, followup_flows!inner(kind)",
+      "id, user_id, contact_id, opportunity_id, status, smart_state, policy_key, stop_reason, next_contact_at, next_contact_reason, updated_at, followup_flows!inner(kind)",
     )
     .eq("conversation_id", conversationId)
     .in("status", ["active", "paused"])
@@ -466,21 +466,34 @@ export async function applyReturn(
     }
     return 0;
   }
-  const now = new Date().toISOString();
+  const nowAt = new Date();
+  const now = nowAt.toISOString();
 
   const resumed = [];
   for (const run of runs) {
+    const postQuoteNextAt =
+      run.policy_key === POST_QUOTE_POLICY
+        ? new Date(
+            Math.max(
+              nowAt.getTime(),
+              run.next_contact_at ? Date.parse(run.next_contact_at) : 0,
+              control.return_at ? Date.parse(control.return_at) : 0,
+            ),
+          ).toISOString()
+        : null;
     let update = db
       .from("followup_runs")
       .update({
         status: "active",
         paused_at: null,
         smart_state: "evaluating",
-        next_evaluation_at: now,
+        next_evaluation_at: postQuoteNextAt ?? now,
         ...(run.policy_key === POST_QUOTE_POLICY
           ? {
               stop_reason: null,
-              next_contact_reason: "Acompanhamento retomado.",
+              next_contact_at: postQuoteNextAt,
+              next_contact_reason:
+                control.return_reason ?? run.next_contact_reason ?? "Acompanhamento retomado.",
               next_contact_responsible: "system",
             }
           : {}),

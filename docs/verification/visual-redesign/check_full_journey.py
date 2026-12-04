@@ -38,7 +38,7 @@ async def main():
 """
       continue
      if n=='activatePostQuoteFn':
-      expr="(()=>{window.fixtureState.events.push('activate');window.fixtureState.post={run:{id:'activated-run',opportunity_id:window.fixtureState.contactDetail.opportunities[0].id,status:'active',contacts_done:0,next_contact_at:'2026-12-07T13:00:00Z',next_contact_reason:'Primeiro acompanhamento da cotação',next_contact_responsible:'ai',last_contact_accepted_at:null},action:null,reviews:[]};return {status:'activated'}})()"
+      expr="((args)=>{window.fixtureState.events.push('activate');window.fixtureState.activationInput=args;window.fixtureState.post={run:{id:'activated-run',opportunity_id:window.fixtureState.contactDetail.opportunities[0].id,status:'active',contacts_done:0,next_contact_at:'2026-12-07T13:00:00Z',next_contact_reason:'Ativo · aguardando intervalo da conversa recente',next_contact_responsible:'system',last_contact_accepted_at:null},action:null,reviews:[],activationPlan:null,activationPlanError:null};return {status:'activated'}})(...args)"
      elif n=='returnAgentNowFn':
       expr="(()=>{window.fixtureState.events.push('return');window.fixtureState.handoff.owner='ai';window.fixtureState.handoff.canReturn=false;return {status:'ok'}})()"
      elif n=='resolvePostQuoteFn':
@@ -80,13 +80,28 @@ async def main():
    await page.get_by_role('textbox',name='Buscar clientes').fill('')
    await page.get_by_role('combobox',name='Filtrar acompanhamento').click()
    await page.get_by_role('option',name='Todos os acompanhamentos',exact=True).click()
-   await page.evaluate("window.fixtureState.post={run:null,action:null,reviews:[]};window.fixtureState.contactDetail.opportunities=[window.fixtureState.opportunities[0]]")
+   await page.evaluate("window.fixtureState.post={run:null,action:null,reviews:[],activationPlan:{at:'2026-12-07T13:00:00Z',reason:'Ativo · aguardando intervalo da conversa recente',responsible:'system',status:'active',smartState:'human_active',returnMode:'auto',returnReason:'Cliente em silêncio depois da conversa',activationFloorAt:'2026-12-05T15:30:00Z',humanCooldownAt:'2026-12-05T13:00:00Z',customerCommitmentAt:null},activationPlanError:null};window.fixtureState.contactDetail.opportunities=[window.fixtureState.opportunities[0]]")
    await page.get_by_role('link',name=re.compile('Cliente sintético A')).click()
    await page.get_by_role('tab',name='Acompanhamento',exact=True).click()
+   await page.get_by_text('Ativo · aguardando intervalo da conversa recente',exact=True).wait_for()
+   await page.get_by_text('07/12/2026 às 10:00 · São Paulo',exact=True).wait_for()
+   await page.get_by_text('O que ficou combinado? · opcional',exact=True).click()
+   await page.get_by_placeholder('Ex.: opções enviadas e última resposta').fill('Enviei a proposta e ficou combinado avaliar com calma.')
+   await page.screenshot(path=str(P/f'{width}_journey_activation_arm_preview.png'))
    await page.get_by_role('button',name='Ativar pós-cotação',exact=True).click()
    await page.get_by_text('Ativo',exact=True).wait_for()
    assert await page.evaluate("window.fixtureState.events.includes('activate')")
+   assert await page.evaluate("window.fixtureState.activationInput.data.contextNote==='Enviei a proposta e ficou combinado avaliar com calma.'")
+   assert not await page.evaluate("window.fixtureState.events.some(e=>e.startsWith('send'))")
+   await page.get_by_text('0 de 8',exact=True).wait_for()
    await page.screenshot(path=str(P/f'{width}_journey_activation_success.png'))
+   await page.get_by_role('tab',name='Resumo',exact=True).click()
+   await page.evaluate("window.fixtureState.post={run:{id:'human-wait',opportunity_id:window.fixtureState.opportunities[0].id,status:'paused',smart_state:'needs_human',stop_reason:null,contacts_done:0,next_contact_at:'2026-12-07T13:00:00Z',next_contact_reason:'Aguardando você · Você tem um retorno prometido: Enviar opção por valor',next_contact_responsible:'human',last_contact_accepted_at:null},action:null,reviews:[]}")
+   await page.get_by_role('tab',name='Acompanhamento',exact=True).click()
+   await page.get_by_text('Resolver pendência com você',exact=True).wait_for()
+   await page.get_by_role('button',name='Opções do acompanhamento',exact=True).click()
+   assert await page.get_by_role('menuitem',name='Resolva a pendência para retomar',exact=True).is_disabled()
+   await page.keyboard.press('Escape')
 
    await page.evaluate("window.fixtureState.handoff.owner='human';window.fixtureState.handoff.canReturn=true;window.fixtureState.handoff.customerWaiting=false")
    await page.get_by_role('link',name='Conversa',exact=True).click()

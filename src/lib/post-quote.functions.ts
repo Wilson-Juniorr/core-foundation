@@ -3,6 +3,18 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { POST_QUOTE_NOTE_MAX, POST_QUOTE_NOTE_MIN } from "./smart/post-quote-history";
 const contactSchema = z.object({ contactId: z.string().uuid() });
+type ActivationPlanDTO = {
+  at: string;
+  reason: string;
+  responsible: "human" | "system";
+  status: "active" | "paused";
+  smartState: "evaluating" | "human_active" | "needs_human";
+  returnMode: "auto" | "confirm" | "hold";
+  returnReason: string;
+  activationFloorAt: string;
+  humanCooldownAt: string | null;
+  customerCommitmentAt: string | null;
+};
 export const postQuoteViewFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(contactSchema.parse)
@@ -36,7 +48,58 @@ export const postQuoteViewFn = createServerFn({ method: "GET" })
           .eq("commitment_type", "date_review")
           .eq("status", "pending")
       : { data: [] };
-    return { run, action: actions?.[0] ?? null, reviews: reviews ?? [] };
+    const live = run && ["active", "paused"].includes(run.status);
+    let activationPlan: ActivationPlanDTO | null = null;
+    let activationPlanError: string | null = null;
+    if (!live) {
+      const conversationId =
+        run?.conversation_id ??
+        (
+          await context.supabase
+            .from("conversations")
+            .select("id")
+            .eq("contact_id", data.contactId)
+            .eq("user_id", context.userId)
+            .order("last_message_at", { ascending: false, nullsFirst: false })
+            .limit(1)
+            .maybeSingle()
+        ).data?.id;
+      if (conversationId) {
+        try {
+          const { loadPostQuoteActivationPlan } =
+            await import("./smart/post-quote-activation.server");
+          const plan = await loadPostQuoteActivationPlan(
+            context.supabase,
+            context.userId,
+            conversationId,
+          );
+          activationPlan = {
+            at: plan.at.toISOString(),
+            reason: plan.reason,
+            responsible: plan.responsible,
+            status: plan.status,
+            smartState: plan.smartState,
+            returnMode: plan.returnMode,
+            returnReason: plan.returnReason,
+            activationFloorAt: plan.activationFloorAt.toISOString(),
+            humanCooldownAt: plan.humanCooldownAt?.toISOString() ?? null,
+            customerCommitmentAt: plan.customerCommitmentAt?.toISOString() ?? null,
+          };
+        } catch (error) {
+          activationPlanError =
+            error instanceof Error
+              ? error.message
+              : "Não foi possível calcular o primeiro retorno.";
+        }
+      }
+    }
+    return {
+      run,
+      action: actions?.[0] ?? null,
+      reviews: reviews ?? [],
+      activationPlan,
+      activationPlanError,
+    };
   });
 export const activatePostQuoteFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

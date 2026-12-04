@@ -113,6 +113,7 @@ export async function startSmartFlow(
     opportunityId?: string | null;
     policyKey?: typeof POST_QUOTE_POLICY;
     postQuoteContextNote?: string;
+    postQuoteProposalSource?: "consultant_declaration" | "conversation_history" | null;
   },
 ): Promise<{ runId: string; evaluateAt: string }> {
   const config = await loadConfig(db, input.flowId);
@@ -168,24 +169,13 @@ export async function startSmartFlow(
   const deadline = new Date(now.getTime() + config.max_duration_days * DAY_MS);
   const postQuote = input.policyKey === POST_QUOTE_POLICY;
   const previousControl = await ensureControl(db, userId, input.conversationId);
-  const commitments = await pendingCommitments(db, input.conversationId);
-  const humanPending =
-    previousControl.owner === "human" ||
-    previousControl.next_responsible === "human" ||
-    commitments.some((c) => c.responsible === "human");
-  const initial = postQuote
-    ? nextSilenceContact({ doneContacts: 0, activatedAt: now, lastContactAt: null })
+  const activationPlan = postQuote
+    ? await (
+        await import("./post-quote-activation.server")
+      ).loadPostQuoteActivationPlan(db, userId, input.conversationId, now, input.flowId)
     : null;
-  const committed = commitments
-    .map((c) => c.due_at ?? c.due_window_end)
-    .filter((v): v is string => Boolean(v))
-    .sort()
-    .at(-1);
-  const initialAt = initial
-    ? new Date(
-        Math.max(initial.at.getTime(), committed ? new Date(committed).getTime() : 0),
-      ).toISOString()
-    : now.toISOString();
+  const humanPending = activationPlan?.responsible === "human";
+  const initialAt = activationPlan?.at.toISOString() ?? now.toISOString();
 
   const { data: run, error } = await db
     .from("followup_runs")
@@ -196,10 +186,10 @@ export async function startSmartFlow(
       conversation_id: input.conversationId,
       opportunity_id: input.opportunityId ?? null,
       started_at: now.toISOString(),
-      status: postQuote && humanPending ? "paused" : "active",
-      smart_state: postQuote && humanPending ? "needs_human" : "evaluating",
+      status: postQuote ? (activationPlan?.status ?? "active") : "active",
+      smart_state: postQuote ? (activationPlan?.smartState ?? "evaluating") : "evaluating",
       deadline_at: postQuote ? null : deadline.toISOString(),
-      next_evaluation_at: postQuote && humanPending ? null : now.toISOString(),
+      next_evaluation_at: postQuote && humanPending ? initialAt : now.toISOString(),
       ...(postQuote
         ? {
             policy_key: POST_QUOTE_POLICY,
@@ -208,16 +198,15 @@ export async function startSmartFlow(
             policy_activated_at: now.toISOString(),
             contacts_done: 0,
             next_contact_at: initialAt,
-            next_contact_reason: humanPending
-              ? "Você ainda deve uma resposta ao cliente."
-              : (initial?.goal ?? null),
-            next_contact_responsible: humanPending ? "human" : "system",
+            next_contact_reason: activationPlan?.reason ?? null,
+            next_contact_responsible: activationPlan?.responsible ?? "system",
           }
         : {}),
     })
     .select("id")
     .single();
-  if (error) throw new SmartFlowError(error.message, "insert_failed");
+  if (error)
+    throw new SmartFlowError(error.message, error.code === "23505" ? "conflict" : "insert_failed");
 
   await ensureControl(db, userId, input.conversationId);
   if (!postQuote)
@@ -237,17 +226,42 @@ export async function startSmartFlow(
       return_source: null,
       force_approval_next: false,
     });
-  if (postQuote && !humanPending && previousControl.owner !== "ai")
-    await patchControl(db, input.conversationId, { owner: "ai" });
+  if (postQuote) {
+    if (humanPending) {
+      await patchControl(
+        db,
+        input.conversationId,
+        {
+          owner: "human",
+          state: "waiting_human",
+          next_responsible: "human",
+          next_responsible_reason: activationPlan?.returnReason ?? activationPlan?.reason,
+          return_check_at: initialAt,
+          decision_reason: activationPlan?.reason ?? null,
+        },
+        { bumpVersion: false },
+      );
+    } else {
+      // Recência ou owner=human não prova dívida: o árbitro de retomada decide.
+      await patchControl(
+        db,
+        input.conversationId,
+        {
+          ...(previousControl.owner === "none" ? { owner: "ai" } : {}),
+          ...(previousControl.owner === "human" ? { return_check_at: now.toISOString() } : {}),
+          decision_reason: activationPlan?.reason ?? null,
+        },
+        { bumpVersion: false },
+      );
+    }
+  }
   if (postQuote && input.opportunityId)
     await db
       .from("opportunities")
       .update({
         post_quote_run_id: run.id,
-        post_quote_next_at: humanPending ? null : initialAt,
-        post_quote_next_reason: humanPending
-          ? "Você ainda deve uma resposta ao cliente."
-          : (initial?.goal ?? null),
+        post_quote_next_at: initialAt,
+        post_quote_next_reason: activationPlan?.reason ?? null,
       })
       .eq("id", input.opportunityId)
       .eq("user_id", userId);
@@ -264,11 +278,31 @@ export async function startSmartFlow(
     event_type: "smart_flow_started",
     contact_id: input.contactId,
     opportunity_id: input.opportunityId ?? null,
-    metadata: { flow_id: input.flowId, flow_name: flow.name, deadline_at: deadline.toISOString() },
+    metadata: {
+      flow_id: input.flowId,
+      flow_name: flow.name,
+      deadline_at: postQuote ? null : deadline.toISOString(),
+      ...(activationPlan
+        ? {
+            activation_requested_at: now.toISOString(),
+            activation_source: "consultant",
+            recent_human_message_at: previousControl.last_human_message_at,
+            recent_human_message_source: previousControl.last_human_message_at
+              ? "conversation_control"
+              : null,
+            next_contact_at: initialAt,
+            next_contact_reason: activationPlan.reason,
+            next_contact_responsible: activationPlan.responsible,
+            customer_commitment_at: activationPlan.customerCommitmentAt?.toISOString() ?? null,
+            consultant_context_declared: Boolean(input.postQuoteContextNote),
+            proposal_source: input.postQuoteProposalSource ?? null,
+          }
+        : {}),
+    },
   });
 
   // A avaliação real acontece no ciclo do scheduler, nunca de forma síncrona.
-  return { runId: run.id, evaluateAt: now.toISOString() };
+  return { runId: run.id, evaluateAt: postQuote ? initialAt : now.toISOString() };
 }
 
 /* ------------------------------- reavaliação ------------------------------ */

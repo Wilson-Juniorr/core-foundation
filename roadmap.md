@@ -1,3 +1,13 @@
+# Ativação imediata com envio protegido — correção prioritária
+
+- [x] Reproduzir a barreira na base: owner humano criava ciclo pausado e sem revisão; cooldown de 24h é defer de envio, não regra de 48h na ativação
+- [x] Permitir armar acompanhamento idempotente com contador zero, data futura fixa e motivo legível, sem envio na ativação
+- [x] Compartilhar cálculo de primeiro retorno entre UI/backend: ativação +24h, último contato humano + intervalo vigente e prazo explícito, em janela útil de São Paulo
+- [x] Preservar árbitro de retomada, pendências humanas, opt-out, pausa, aprovação, envio incerto, limite de oito e suspensão da adoção legada
+- [x] Registrar apenas fatos comprovados/declarados e oferecer campo opcional sobre o combinado; não alterar clientes reais
+- [x] Cobrir integração, concorrência, agenda sem deriva e jornadas reais com fixtures em desktop/mobile; 273/273 testes, tipos OK, lint 0 erros/7 warnings antigos, build harness OK
+- [x] Atualizar documentação e evidências em docs/verification/post-quote-activation-review.md; migração de idempotência aplicada; commit para revisão técnica, sem publicar nem enviar WhatsApp
+
 # Operação diária — direção 3.0, preview antes de publicar
 
 - [x] Versão funcional anterior entregue no preview em 33d5520: três filas, navegação e acompanhamento contextual

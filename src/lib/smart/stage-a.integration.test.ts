@@ -9,6 +9,7 @@ import {
 import { executeClaimedAction } from "../followup/engine.server";
 import { loadControl, patchControl, registerCustomerMessage } from "./control.server";
 import { nextSilenceContact, POST_QUOTE_FLOW_NAME } from "./post-quote-cadence";
+import { POST_QUOTE_RECENT_CONVERSATION_WAIT } from "./post-quote-activation";
 import { applyReturn, computeReturnPlan } from "./return.server";
 import { recoverOrphanSmartApprovals, recoverStaleSmartActions } from "./recovery.server";
 import { loadMessages } from "../ai/analysis.server";
@@ -164,6 +165,94 @@ describe("Stage A actual engine + isolated PostgreSQL + fake provider", () => {
     );
     expect(fake.send).not.toHaveBeenCalled();
   });
+  it.each([23, 47])(
+    "activates after a human conversation %ih ago without sending or drifting on repeated ticks",
+    async (hoursAgo) => {
+      const lastHuman = new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+      await fixture.pg.query(
+        "UPDATE conversation_control SET owner='human',last_human_message_at=$1,handoff_kind='manual',force_approval_next=true WHERE conversation_id=$2",
+        [lastHuman, conv],
+      );
+      const { runId } = await start({ history: false });
+      const initial = await runFor(runId);
+      expect(initial["status"]).toBe("active");
+      expect(initial["contacts_done"]).toBe(0);
+      expect(initial["next_contact_at"]).toEqual(new Date("2026-03-10T13:00:00Z"));
+      if (hoursAgo === 23)
+        expect(initial["next_contact_reason"]).toBe(POST_QUOTE_RECENT_CONVERSATION_WAIT);
+      expect(fake.send).not.toHaveBeenCalled();
+      expect(await evaluateSmartRun(db(), runId)).toBe("owner_human");
+      expect(await evaluateSmartRun(db(), runId)).toBe("owner_human");
+      expect((await runFor(runId))["next_contact_at"]).toEqual(initial["next_contact_at"]);
+      expect((await runFor(runId))["contacts_done"]).toBe(0);
+      expect((await loadControl(db(), conv))?.force_approval_next).toBe(true);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+  it("arms a real pending human question with a future review and no automatic return", async () => {
+    await fixture.pg.query(
+      "UPDATE conversation_control SET owner='human',last_human_message_at='2026-03-08T13:00:00Z',last_inbound_at='2026-03-09T11:00:00Z',handoff_kind='technical' WHERE conversation_id=$1",
+      [conv],
+    );
+    await fixture.pg.query(
+      "INSERT INTO messages(id,user_id,conversation_id,contact_id,direction,message_type,status,text_content,sent_at)VALUES($1,$2,$3,$4,'inbound','text','received','Qual é a carência para internação?','2026-03-09T11:00:00Z')",
+      [crypto.randomUUID(), user, conv, contact],
+    );
+    const { runId } = await start({ history: false });
+    const run = await runFor(runId);
+    expect(run["status"]).toBe("paused");
+    expect(run["smart_state"]).toBe("needs_human");
+    expect(run["next_contact_responsible"]).toBe("human");
+    expect(run["next_contact_at"]).toEqual(new Date("2026-03-10T13:00:00Z"));
+    expect(run["next_evaluation_at"]).toEqual(new Date("2026-03-10T13:00:00Z"));
+    expect(run["next_contact_reason"]).toContain("Aguardando você");
+    expect(await evaluateDueSmartRuns(db())).toMatchObject({ evaluated: 0 });
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+  it("keeps a human promise pending while arming the cycle and its review", async () => {
+    await fixture.pg.query(
+      "INSERT INTO commitments(id,user_id,conversation_id,contact_id,commitment_type,responsible,description,status,source)VALUES($1,$2,$3,$4,'seller_response','human','Enviar opção por valor','pending','human')",
+      [crypto.randomUUID(), user, conv, contact],
+    );
+    await fixture.pg.query(
+      "UPDATE conversation_control SET owner='human',last_human_message_at='2026-03-08T13:00:00Z' WHERE conversation_id=$1",
+      [conv],
+    );
+    const { runId } = await start({ history: false });
+    const run = await runFor(runId);
+    expect(run["status"]).toBe("paused");
+    expect(run["next_contact_at"]).not.toBeNull();
+    expect(run["next_contact_responsible"]).toBe("human");
+    expect(run["next_contact_reason"]).toContain("Enviar opção por valor");
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+  it("return does not shorten an armed customer commitment", async () => {
+    await fixture.pg.query(
+      "INSERT INTO commitments(id,user_id,conversation_id,contact_id,commitment_type,responsible,description,due_at,status,source)VALUES($1,$2,$3,$4,'requested_callback','customer','Cliente pediu retorno','2026-03-12T17:25:00Z','pending','ai')",
+      [crypto.randomUUID(), user, conv, contact],
+    );
+    await fixture.pg.query(
+      "UPDATE conversation_control SET owner='human',last_human_message_at='2026-03-08T13:00:00Z',handoff_kind='manual' WHERE conversation_id=$1",
+      [conv],
+    );
+    const { runId } = await start({ history: false });
+    expect((await runFor(runId))["next_contact_at"]).toEqual(new Date("2026-03-12T17:25:00Z"));
+    await patchControl(db(), conv, {
+      owner: "human",
+      return_mode: "auto",
+      return_at: "2026-03-10T13:00:00Z",
+      return_reason: "Cliente em silêncio depois da conversa.",
+    });
+    const current = await loadControl(db(), conv);
+    if (!current) throw new Error("Controle ausente");
+    expect(
+      await applyReturn(db(), current, { mode: "auto", source: "ai", waiveCooldown: false }),
+    ).toBe(1);
+    const run = await runFor(runId);
+    expect(run["next_contact_at"]).toEqual(new Date("2026-03-12T17:25:00Z"));
+    expect(run["next_evaluation_at"]).toEqual(new Date("2026-03-12T17:25:00Z"));
+    expect(fake.send).not.toHaveBeenCalled();
+  });
   it("schedules without proposal history and keeps the attempt unspent until acceptance", async () => {
     const { runId } = await start({ history: false });
     vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
@@ -171,6 +260,100 @@ describe("Stage A actual engine + isolated PostgreSQL + fake provider", () => {
     expect((await actionFor(runId))["status"]).toBe("scheduled");
     expect((await runFor(runId))["contacts_done"]).toBe(0);
     expect(fake.decision).toHaveBeenCalled();
+  });
+  it("concurrent and retried activation preserve one run, its counter and its fixed agenda", async () => {
+    await fixture.pg.query(
+      "INSERT INTO conversations(id,user_id,contact_id,external_chat_id,whatsapp_connection_id) VALUES($1,$2,$3,'5511999999999@s.whatsapp.net',$4)",
+      [conv, user, contact, crypto.randomUUID()],
+    );
+    await fixture.pg.query("UPDATE followup_flows SET name=$1 WHERE id=$2", [
+      POST_QUOTE_FLOW_NAME,
+      flow,
+    ]);
+    const results = await Promise.all([
+      activatePostQuote(db(), user, contact, opp),
+      activatePostQuote(db(), user, contact, opp),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual(["activated", "existing"]);
+    expect(
+      (
+        await fixture.pg.query("SELECT count(*)::int AS n FROM followup_runs WHERE contact_id=$1", [
+          contact,
+        ])
+      ).rows[0],
+    ).toEqual({ n: 1 });
+    const runId = results.find((result) => result.status === "activated")?.runId;
+    if (!runId) throw new Error("Ciclo não ativado");
+    const before = await runFor(runId);
+    const retry = await activatePostQuote(db(), user, contact, opp);
+    expect(retry.status).toBe("existing");
+    expect((await runFor(runId))["started_at"]).toEqual(before["started_at"]);
+    expect((await runFor(runId))["next_contact_at"]).toEqual(before["next_contact_at"]);
+    expect((await runFor(runId))["contacts_done"]).toBe(0);
+    await controlPostQuote(db(), user, { runId, command: "pause" });
+    const pausedRetry = await activatePostQuote(db(), user, contact, opp);
+    expect(pausedRetry.status).toBe("existing");
+    expect((await runFor(runId))["status"]).toBe("paused");
+    expect((await runFor(runId))["next_contact_at"]).toEqual(before["next_contact_at"]);
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+  it("records only declared proposal evidence with activation source and timestamps", async () => {
+    await fixture.pg.query(
+      "INSERT INTO conversations(id,user_id,contact_id,external_chat_id,whatsapp_connection_id) VALUES($1,$2,$3,'5511999999999@s.whatsapp.net',$4)",
+      [conv, user, contact, crypto.randomUUID()],
+    );
+    await fixture.pg.query("UPDATE followup_flows SET name=$1 WHERE id=$2", [
+      POST_QUOTE_FLOW_NAME,
+      flow,
+    ]);
+    const result = await activatePostQuote(db(), user, contact, opp, {
+      contextNote: "Enviei a proposta ontem e ficou combinado avaliar com calma.",
+    });
+    expect(result.status).toBe("activated");
+    const { logEvent } = await import("@/lib/crm.server");
+    const event = vi
+      .mocked(logEvent)
+      .mock.calls.find((call) => call[2].event_type === "smart_flow_started")?.[2];
+    expect(event?.metadata).toMatchObject({
+      activation_source: "consultant",
+      activation_requested_at: "2026-03-09T12:00:00.000Z",
+      proposal_source: "consultant_declaration",
+      consultant_context_declared: true,
+      next_contact_at: "2026-03-10T13:00:00.000Z",
+    });
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+  it("archived contact and explicit opt-out cannot be armed", async () => {
+    await fixture.pg.query("UPDATE contacts SET is_archived=true WHERE id=$1", [contact]);
+    await expect(activatePostQuote(db(), user, contact, opp)).rejects.toThrow("Cliente arquivado");
+    await fixture.pg.query("UPDATE contacts SET is_archived=false WHERE id=$1", [contact]);
+    await fixture.pg.query(
+      "INSERT INTO conversations(id,user_id,contact_id,external_chat_id,whatsapp_connection_id) VALUES($1,$2,$3,'5511999999999@s.whatsapp.net',$4)",
+      [conv, user, contact, crypto.randomUUID()],
+    );
+    await fixture.pg.query("UPDATE followup_flows SET name=$1 WHERE id=$2", [
+      POST_QUOTE_FLOW_NAME,
+      flow,
+    ]);
+    await fixture.pg.query(
+      "INSERT INTO messages(id,user_id,conversation_id,contact_id,direction,message_type,status,text_content,sent_at)VALUES($1,$2,$3,$4,'outbound','text','sent','Segue a cotação.',now())",
+      [crypto.randomUUID(), user, conv, contact],
+    );
+    await fixture.pg.query(
+      "INSERT INTO contact_preferences(contact_id,user_id,do_not_contact,automation_allowed,whatsapp_allowed)VALUES($1,$2,true,true,true)",
+      [contact, user],
+    );
+    await expect(activatePostQuote(db(), user, contact, opp)).rejects.toThrow(
+      "pediu para não receber mensagens",
+    );
+    expect(
+      (
+        await fixture.pg.query("SELECT count(*)::int AS n FROM followup_runs WHERE contact_id=$1", [
+          contact,
+        ])
+      ).rows[0],
+    ).toEqual({ n: 0 });
+    expect(fake.send).not.toHaveBeenCalled();
   });
   it("uses the consultant summary without forcing approval just for missing history", async () => {
     const note = "Enviei a opção Porto P220. Cliente vai avaliar com a esposa.";

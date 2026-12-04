@@ -61,6 +61,9 @@ export async function testDatabase() {
   await pg.exec(readFileSync("drizzle/migrations/0006_post_quote_late_receipt.sql", "utf8"));
   // A cadeia final também aplica o registro 0010, hoje idêntico à 0006.
   await pg.exec(readFileSync("drizzle/migrations/0010_post_quote_late_receipt.sql", "utf8"));
+  await pg.exec(
+    readFileSync("drizzle/migrations/0011_post_quote_activation_idempotency.sql", "utf8"),
+  );
   await pg.exec("ALTER TABLE followup_runs DROP COLUMN post_quote_context_note");
   await pg.exec(readFileSync("drizzle/migrations/0007_post_quote_history_context.sql", "utf8"));
   await pg.exec("ALTER TABLE scheduled_actions DROP COLUMN dispatch_approved_at");
@@ -244,7 +247,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
         }
       return { data: this.singleRow ? (rows[0] ?? null) : rows, error: null };
     } catch (e) {
-      return { data: null, error: { message: String(e) } };
+      const error = e as { message?: string; code?: string };
+      return { data: null, error: { message: error.message ?? String(e), code: error.code } };
     }
   }
 }

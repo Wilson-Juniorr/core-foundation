@@ -76,7 +76,7 @@ export async function activatePostQuote(
 ) {
   const { data: contact } = await db
     .from("contacts")
-    .select("id")
+    .select("id,is_archived")
     .eq("id", contactId)
     .eq("user_id", userId)
     .single();
@@ -88,11 +88,13 @@ export async function activatePostQuote(
     .eq("user_id", userId)
     .eq("status", "open")
     .single();
-  if (!contact || !opportunity) throw new Error("Selecione uma oportunidade aberta deste cliente.");
+  if (!contact || !opportunity) throw new Error("Selecione uma oportunidade ativa deste cliente.");
+  if (contact.is_archived)
+    throw new Error("Cliente arquivado. Restaure o cadastro antes de ativar.");
   const { data: liveRuns, error: liveError } = await db
     .from("followup_runs")
     .select(
-      "id,flow_id,conversation_id,policy_key,opportunity_id,status,smart_state,started_at,contacts_done,last_contact_accepted_at,next_contact_reason,next_contact_responsible,post_quote_context_note,updated_at,followup_flows!inner(kind)",
+      "id,flow_id,conversation_id,policy_key,opportunity_id,status,smart_state,started_at,contacts_done,last_contact_accepted_at,next_contact_at,next_evaluation_at,next_contact_reason,next_contact_responsible,post_quote_context_note,updated_at,followup_flows!inner(kind)",
     )
     .eq("contact_id", contactId)
     .eq("user_id", userId)
@@ -106,6 +108,23 @@ export async function activatePostQuote(
     );
   const live = liveRuns?.[0] ?? null;
   const legacyAdoption = live?.policy_key === null;
+  if (
+    live &&
+    !options.recoverRunId &&
+    live.policy_key === POST_QUOTE_POLICY &&
+    live.opportunity_id === opportunityId
+  ) {
+    return {
+      status: "existing" as const,
+      runId: live.id,
+      evaluateAt: live.next_evaluation_at ?? live.next_contact_at ?? live.started_at,
+      nextAt: live.next_contact_at,
+      nextReason: live.next_contact_reason,
+      nextResponsible: live.next_contact_responsible,
+      contactsDone: live.contacts_done,
+      imported: false,
+    };
+  }
   if (
     options.recoverRunId &&
     (!live ||
@@ -237,15 +256,62 @@ export async function activatePostQuote(
   // (force_approval_next) e não deve virar aprovação recorrente de toda mensagem.
   await db.from("smart_flow_configs").update({ autonomy: "auto" }).eq("flow_id", flowId);
 
-  const { startSmartFlow } = await import("./engine.server");
-  const result = await startSmartFlow(db, userId, {
-    flowId,
-    contactId,
-    conversationId,
-    opportunityId,
-    policyKey: POST_QUOTE_POLICY,
-    ...(contextNote ? { postQuoteContextNote: contextNote } : {}),
-  });
+  const proposalPattern =
+    /\b(proposta|cota(ç|c)(ã|a)o|op(ç|c)(õ|o)es|plano)\b[\s\S]{0,80}\b(enviad[ao]s?|mandad[ao]s?|apresentad[ao]s?)\b|\b(enviei|mandei|apresentei)\b[\s\S]{0,80}\b(proposta|cota(ç|c)(ã|a)o|op(ç|c)(õ|o)es|plano)\b/i;
+  const proposalSource =
+    contextNote && proposalPattern.test(contextNote)
+      ? ("consultant_declaration" as const)
+      : messages.some(
+            (message) =>
+              message.direction === "outbound" &&
+              proposalPattern.test(messageContextText(message) ?? ""),
+          )
+        ? ("conversation_history" as const)
+        : null;
+
+  const { startSmartFlow, SmartFlowError: FlowError } = await import("./engine.server");
+  let result: { runId: string; evaluateAt: string };
+  try {
+    result = await startSmartFlow(db, userId, {
+      flowId,
+      contactId,
+      conversationId,
+      opportunityId,
+      policyKey: POST_QUOTE_POLICY,
+      postQuoteProposalSource: proposalSource,
+      ...(contextNote ? { postQuoteContextNote: contextNote } : {}),
+    });
+  } catch (error) {
+    if (error instanceof FlowError && error.code === "conflict") {
+      const { data: existing } = await db
+        .from("followup_runs")
+        .select(
+          "id,status,started_at,contacts_done,next_contact_at,next_evaluation_at,next_contact_reason,next_contact_responsible",
+        )
+        .eq("contact_id", contactId)
+        .eq("user_id", userId)
+        .eq("opportunity_id", opportunityId)
+        .eq("policy_key", POST_QUOTE_POLICY)
+        .in("status", ["active", "paused"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (existing) {
+        return {
+          status: "existing" as const,
+          runId: existing.id,
+          evaluateAt:
+            existing.next_evaluation_at ?? existing.next_contact_at ?? existing.started_at,
+          nextAt: existing.next_contact_at,
+          nextReason: existing.next_contact_reason,
+          nextResponsible: existing.next_contact_responsible,
+          contactsDone: existing.contacts_done,
+          imported,
+        };
+      }
+    }
+    throw error;
+  }
   const { data: activatedRun } = await db
     .from("followup_runs")
     .select("status,next_contact_at,next_contact_reason,next_contact_responsible")
@@ -274,6 +340,9 @@ export async function activatePostQuote(
         : hasPostQuoteHistory(messages)
           ? "available"
           : "partial_or_absent",
+      activation_requested_at: new Date().toISOString(),
+      activation_source: "consultant",
+      proposal_source: proposalSource,
     },
   });
   await enqueuePostQuoteHistory(db, scope);

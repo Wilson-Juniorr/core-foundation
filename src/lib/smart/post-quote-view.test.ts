@@ -51,6 +51,21 @@ describe("apresentação operacional do pós-cotação", () => {
     ).toBe("needs_you");
   });
 
+  it("espera humana real não oferece retomada automática", () => {
+    const view = postQuoteOperationalView(
+      signal({
+        run: {
+          ...signal().run,
+          status: "paused",
+          smart_state: "needs_human",
+          stop_reason: null,
+          next_contact_responsible: "human",
+        },
+      }),
+    );
+    expect(view?.nextAction).toBe("Resolver pendência com você");
+  });
+
   it("envio incerto exige verificação e falha de mídia não afirma leitura", () => {
     const uncertain = postQuoteOperationalView(
       signal({
