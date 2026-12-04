@@ -190,6 +190,26 @@ export interface ReturnDecision extends ReturnProposal {
   source: "instruction" | "rule" | "ai" | "fallback";
 }
 
+/** Completing service is a request to re-evaluate, never proof that a hard lock is resolved. */
+export function serviceCompletionBlock(input: {
+  handoffKind: string | null;
+  unknownMedia: boolean;
+  customerAwaitingReply: boolean;
+  commitments: { responsible: string; commitment_type: string; description: string }[];
+}): string | null {
+  const pending = input.commitments.find(
+    (c) => c.responsible === "human" || c.commitment_type === "date_review",
+  );
+  if (pending) return `Resolva a pendência antes de continuar: ${pending.description}`;
+  if (input.customerAwaitingReply)
+    return "Responda à pergunta pendente do cliente antes de continuar.";
+  if (input.unknownMedia || input.handoffKind === "audio_unknown")
+    return "Revise a mídia não compreendida antes de continuar.";
+  if (input.handoffKind === "low_confidence")
+    return "Revise o contexto e a dúvida do agente antes de continuar; concluir atendimento não resolve essa revisão.";
+  return null;
+}
+
 /**
  * Decide se o agente volta, quando e de que jeito.
  * Ordem: sua instrução → travas → proposta da IA (limitada pelas travas).

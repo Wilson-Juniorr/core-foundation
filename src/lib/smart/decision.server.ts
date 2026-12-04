@@ -1,4 +1,4 @@
-import { standardPostQuoteDecision } from "./post-quote-standard";
+import { commercialPostQuoteDecision, commercialSituation } from "./post-quote-commercial";
 /**
  * Smart Flow — decisão de acompanhamento.
  *
@@ -20,7 +20,7 @@ type ConfigRow = Database["public"]["Tables"]["smart_flow_configs"]["Row"];
 type ControlRow = Database["public"]["Tables"]["conversation_control"]["Row"];
 
 export const SMART_DECISION_MODEL = "google/gemini-3.7-flash";
-export const SMART_DECISION_PROMPT_VERSION = "smart-flow-decision@3";
+export const SMART_DECISION_PROMPT_VERSION = "smart-flow-decision@4";
 
 export interface SmartDecisionInput {
   config: ConfigRow;
@@ -95,6 +95,13 @@ function buildPrompt(input: SmartDecisionInput): string {
           : [];
 
   const lines = [
+    ...(input.postQuoteContact
+      ? [
+          `SITUAÇÃO COMPROVADA: ${commercialSituation(input).situation}. Próximo objetivo: ${commercialSituation(input).objective}.`,
+          "Oito contatos é teto, não meta. Não trate agradecimento como contratação nem silêncio como recusa. Não suponha esposa, preço, plano, prazo ou urgência. Contexto contraditório exige reanálise. Uma pergunta por contato, sem repetir intenção ou frases recentes.",
+          "Não ofereça condições comerciais ou mídia nesta rodada. Intenção de contratar exige corretor; objeção de preço confirmada exige perguntar faixa confortável e encaminhar revisão ao corretor sem prometer redução.",
+        ]
+      : []),
     ...phaseDirective,
     phaseDirective.length > 0 ? "" : "",
     `Cliente: ${input.contactName ?? "nome não registrado"}`,
@@ -188,7 +195,15 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
   const allowed = (input.config.allowed_strategies as string[]).filter((item) =>
     (SMART_STRATEGIES as readonly string[]).includes(item),
   ) as SmartStrategy[];
-  const standard = () => standardPostQuoteDecision(input, allowed);
+  const standard = () => ({
+    ...commercialPostQuoteDecision(input, allowed),
+    model: "post-quote-standard",
+  });
+  if (input.postQuoteContact) {
+    const fact = commercialSituation(input);
+    if (fact.hold && fact.situation !== "callback")
+      return commercialPostQuoteDecision(input, allowed);
+  }
   if (
     input.postQuoteContact &&
     !input.postQuoteContextNote &&
@@ -237,6 +252,11 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
       strategy = null;
     }
 
+    if (input.postQuoteContact && (action === "send" || action === "complete")) {
+      // The existing AI chooses timing/action; safe factual pitches constrain commercial copy.
+      // The executor still applies its quality gate, context CAS and approval policy.
+      return commercialPostQuoteDecision(input, allowed);
+    }
     return {
       action,
       strategy,
@@ -258,7 +278,13 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
     // pode continuar com texto aprovado no código mesmo se o serviço de IA cair.
     if (
       input.postQuoteContact &&
-      !input.recentMessages.some((m) => m.direction === "inbound") &&
+      !input.recentMessages.some(
+        (m) =>
+          m.direction === "inbound" &&
+          !/^(obrigad[oa]|ok|certo|valeu|bom dia|boa tarde|boa noite)[!.\s]*$/i.test(
+            m.text?.trim() ?? "",
+          ),
+      ) &&
       !input.pendingCommitments.length &&
       !input.consultantNotes?.length
     )

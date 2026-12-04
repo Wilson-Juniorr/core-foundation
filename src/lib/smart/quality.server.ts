@@ -121,6 +121,22 @@ export function reviewMessage(input: QualityInput): QualityResult {
     };
   }
 
+  if (input.neutralFollowUp && !input.sensitivePhase && (message.match(/\?/g)?.length ?? 0) !== 1) {
+    return { verdict: "reject", reason: "O contato deve ter uma única pergunta.", similarity: 0 };
+  }
+  if (
+    input.neutralFollowUp &&
+    /\b(desconto|garantid[oa]|reduzir|reducao|redução|baixar|ultima chance|última chance|urgente|sem car[eê]ncia|cobre tudo)\b/i.test(
+      message,
+    )
+  ) {
+    return {
+      verdict: "reject",
+      reason: "O acompanhamento não pode prometer condição comercial ou criar urgência.",
+      similarity: 0,
+    };
+  }
+
   // Repetição do que já enviamos.
   let worst = 0;
   for (const previous of input.previousOutbound.slice(0, 8)) {
@@ -168,7 +184,7 @@ export function reviewMessage(input: QualityInput): QualityResult {
     .filter((word) => word.length > 4);
   const anchors = messageWords.filter((word) => contextWords.has(word)).length;
 
-  if (contextWords.size >= 12 && anchors === 0) {
+  if (!input.neutralFollowUp && contextWords.size >= 12 && anchors === 0) {
     return {
       verdict: "review",
       reason: "A mensagem não cita nada concreto da conversa.",

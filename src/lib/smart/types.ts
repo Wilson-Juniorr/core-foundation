@@ -346,6 +346,7 @@ export interface SmartContextBasis {
   last_inbound_preview: string | null;
   memory_summary: string | null;
   memory_updated_at: string | null;
+  commercial?: { situation: string; summary: string; objective: string; partial: boolean };
 }
 
 export interface ConversationSmartView {
@@ -367,6 +368,7 @@ export interface SmartDecision {
   message: string | null;
   model: string;
   promptVersion: string;
+  handoffKind?: "price" | "technical" | "closing" | "low_confidence";
 }
 
 export function pressureLabel(score: number): string {

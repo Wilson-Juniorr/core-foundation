@@ -1,4 +1,15 @@
-# Rodada atual — pós-cotação automático confiável
+# Evolução comercial — revisão antes de publicar
+
+- [x] Decisor existente com situações comprovadas, pitches PT-BR e prevenção de repetição; contexto ausente neutro, contraditório para reanálise
+- [x] Resumo factual e objetivo na ficha/conversa; comandos de atendimento preservam pendência humana, revisão de data e aprovação explícita; navegador com fixtures 1280/390px sem overflow/erro
+- [x] Evidência final: 240/240 testes em 23 arquivos, preservadas 207 regressões; tipos OK, lint global 0 erros/7 warnings antigos; harness build OK 04/12 15:26:55 UTC
+- [x] Diagnóstico agregado dos jobs e política nula; contrato versionado em docs/post-quote-production-jobs.json sem duplicar jobs ou alterar credenciais
+- [ ] Destino de produção bloqueado: jobs não gerenciados, conversão oficial in-place preservando credencial indisponível; contrato preparado, configuração real não alterada
+- [ ] Latência da atenção 18–20s e timeouts HTTP exigem correlação/otimização; zero callbacks de produção na janela diagnosticada
+- [ ] Adoção transacional: bloqueador separado até lock compartilhado/CAS/contagem histórica/recibos em todos os estados comprovados; não recuperar clientes por nome do fluxo
+- [ ] Próxima fase geral: resumo completo, fila diária, ativação com conferência, métricas por etapa, simplificação UX e tentativa de contato (sem billing/equipe/emissão/pós-venda)
+
+# Rodada anterior — pós-cotação automático confiável
 
 - [x] Revisão f77ffcf: whitelist de transporte no SELECT/UPDATE, exclusão antes de LIMIT e regressões com dispatch real + aceite inconsistente
 - [x] Suspender adoção não transacional antes de qualquer mutação; falha sem efeitos validada com chamadas concorrentes, pausas e aprovação explícita

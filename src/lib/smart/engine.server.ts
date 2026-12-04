@@ -356,7 +356,15 @@ async function handoff(
     const { markHandoff } = await import("./return.server");
     await markHandoff(db, {
       conversationId: run.conversation_id,
-      kind: extra?.["commitment_id"] ? "human_promise" : "low_confidence",
+      kind: extra?.["commitment_id"]
+        ? "human_promise"
+        : extra?.["handoff_kind"] === "price"
+          ? "price"
+          : extra?.["handoff_kind"] === "technical"
+            ? "technical"
+            : extra?.["handoff_kind"] === "closing"
+              ? "closing"
+              : "low_confidence",
       reason,
     });
   } catch (error) {
@@ -806,7 +814,7 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     control,
     contactName: contact?.name ?? null,
     objective: postQuote
-      ? `${config.goal}. Contato ${cadence?.contact} de 8: ${cadence?.goal}. Silêncio não encerra antes do contato 8. Sem negociação ou respostas técnicas.`
+      ? `${config.goal}. Contato ${cadence?.contact} de no máximo 8: ${cadence?.goal}. Oito é teto, não meta; não insistir sem objetivo novo. Sem negociação ou respostas técnicas.`
       : config.goal,
     deadlineAt: run.deadline_at,
     recentMessages: (messages ?? [])
@@ -880,13 +888,20 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     return "phase_handoff";
   }
 
-  if (!postQuote && decision.action === "complete" && !phase) {
+  if (
+    decision.action === "complete" &&
+    !phase &&
+    (!postQuote || ["post-quote-commercial", "post-quote-standard"].includes(decision.model))
+  ) {
     await completeRun(db, runRef, decision.reason);
     return "completed";
   }
 
   if (decision.action === "handoff" && !phase) {
-    await handoff(db, runRef, decision.reason, { confidence: decision.confidence });
+    await handoff(db, runRef, decision.reason, {
+      confidence: decision.confidence,
+      handoff_kind: decision.handoffKind,
+    });
     return "handoff";
   }
 

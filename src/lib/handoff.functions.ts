@@ -136,19 +136,15 @@ export const returnAgentNowFn = createServerFn({ method: "POST" })
     const { ensureControl } = await import("./smart/control.server");
     const { applyReturn } = await import("./smart/return.server");
     const control = await ensureControl(supabaseAdmin, context.userId, data.conversationId);
-    await supabaseAdmin
-      .from("agent_instructions")
-      .update({ status: "superseded" })
-      .eq("conversation_id", data.conversationId)
-      .eq("status", "active")
-      .eq("kind", "hold");
     const resumed = await applyReturn(supabaseAdmin, control, {
       mode: data.mode,
-      source: "manual",
-      waiveCooldown: true,
+      source: "service_complete",
+      waiveCooldown: false,
     });
     if (resumed === 0) {
-      throw new Error("Este cliente não tem acompanhamento inteligente para retomar.");
+      throw new Error(
+        "Não há acompanhamento elegível. Uma pausa explícita deve ser retomada pela ficha, não por concluir atendimento.",
+      );
     }
     return { ok: true };
   });

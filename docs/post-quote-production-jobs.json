@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "applyAutomatically": false,
+  "expectedEnvironment": "published",
+  "schedules": [
+    {
+      "name": "followup-tick",
+      "expectedId": 1,
+      "schedule": "* * * * *",
+      "targetPath": "/api/public/hooks/followup-tick",
+      "body": {}
+    },
+    {
+      "name": "ai-analysis-tick",
+      "expectedId": 2,
+      "schedule": "* * * * *",
+      "targetPath": "/api/public/hooks/ai-tick",
+      "body": {}
+    },
+    {
+      "name": "attention-tick",
+      "expectedId": 5,
+      "schedule": "*/5 * * * *",
+      "targetPath": "/api/public/hooks/attention-tick",
+      "body": {}
+    }
+  ],
+  "blocker": "Current schedules are unmanaged. Preserve existing credential checks and jobs; structured tools cannot safely retarget them in place. No manual HTTP SQL, credential rotation, or duplicate schedule creation. A platform-supported in-place conversion retaining the current credential is required before using managed updates."
+}

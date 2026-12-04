@@ -48,16 +48,19 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
   };
 
   const interpret = useMutation({
-    mutationFn: () => interpretInstructionFn({ data: { conversationId: conversationId!, text } }),
+    mutationFn: () => {
+      if (!conversationId) throw new Error("Conversa não encontrada.");
+      return interpretInstructionFn({ data: { conversationId, text } });
+    },
     onSuccess: (result) => setPreview(result),
     onError: (error: Error) => toast.error(error.message),
   });
 
   const save = useMutation({
-    mutationFn: () =>
-      saveInstructionFn({
-        data: { conversationId: conversationId!, text, interpretation: preview! },
-      }),
+    mutationFn: () => {
+      if (!conversationId || !preview) throw new Error("Revise a instrução antes de confirmar.");
+      return saveInstructionFn({ data: { conversationId, text, interpretation: preview } });
+    },
     onSuccess: async () => {
       setText("");
       setPreview(null);
@@ -74,11 +77,15 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
   });
 
   const returnNow = useMutation({
-    mutationFn: (mode: "auto" | "confirm") =>
-      returnAgentNowFn({ data: { conversationId: conversationId!, mode } }),
+    mutationFn: (mode: "auto" | "confirm") => {
+      if (!conversationId) throw new Error("Conversa não encontrada.");
+      return returnAgentNowFn({ data: { conversationId, mode } });
+    },
     onSuccess: async () => {
       await refresh();
-      toast.success("O agente voltou a acompanhar este cliente.");
+      toast.success(
+        "Acompanhamento devolvido para reavaliação; compromissos e aprovações continuam valendo.",
+      );
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -159,7 +166,7 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
                       disabled={returnNow.isPending}
                       onClick={() => returnNow.mutate("auto")}
                     >
-                      <Bot className="mr-1 size-4" /> Devolver ao agente agora
+                      <Bot className="mr-1 size-4" /> Terminei, continuar acompanhamento
                     </Button>
                     <Button
                       size="sm"
@@ -175,10 +182,35 @@ export function AgentHandoffCard({ conversationId }: { conversationId: string | 
             )}
 
             <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setText("Aguardar até ");
+                    setPreview(null);
+                  }}
+                >
+                  Aguardar até…
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setText(
+                      "Tenho algo para responder. Não envie acompanhamento até eu resolver essa pendência.",
+                    );
+                    setPreview(null);
+                  }}
+                >
+                  <Hand className="mr-1 size-4" /> Tenho algo para responder
+                </Button>
+              </div>
               <p className="flex items-center gap-1.5 font-medium">
                 <MessageSquareText className="size-4" /> Instruções para o agente
               </p>
               <Textarea
+                aria-label="Instrução e correção de contexto"
                 value={text}
                 onChange={(event) => {
                   setText(event.target.value);

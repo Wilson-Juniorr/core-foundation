@@ -7,6 +7,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
+import { messageContextText, messageMediaStatus } from "@/lib/whatsapp/message-context";
+import { commercialSituation, SITUATION_LABELS } from "./post-quote-commercial";
 import type {
   Commitment,
   ConversationControlView,
@@ -141,7 +143,9 @@ async function buildContextBasis(
       .maybeSingle(),
     db
       .from("messages")
-      .select("direction, message_type, text_content, sent_at")
+      .select(
+        "direction, message_type, text_content, sent_at, metadata, media_mime_type, media_filename",
+      )
       .eq("conversation_id", conversationId)
       .order("sent_at", { ascending: false })
       .limit(25),
@@ -149,6 +153,44 @@ async function buildContextBasis(
 
   const rows = messages ?? [];
   const lastInbound = rows.find((item) => item.direction === "inbound") ?? null;
+  const [{ data: latestRun }, { data: commitments }, { data: instruction }] = await Promise.all([
+    db
+      .from("followup_runs")
+      .select("post_quote_context_note")
+      .eq("user_id", userId)
+      .eq("conversation_id", conversationId)
+      .in("status", ["active", "paused"])
+      .order("started_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    db
+      .from("commitments")
+      .select("responsible, description, due_at")
+      .eq("user_id", userId)
+      .eq("conversation_id", conversationId)
+      .eq("status", "pending"),
+    db
+      .from("agent_instructions")
+      .select("text, note")
+      .eq("user_id", userId)
+      .eq("conversation_id", conversationId)
+      .in("status", ["active", "applied"])
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  const fact = commercialSituation({
+    recentMessages: rows.map((m) => ({
+      direction: m.direction,
+      text: messageContextText(m),
+      at: m.sent_at,
+    })),
+    postQuoteContextNote: latestRun?.post_quote_context_note ?? null,
+    consultantNotes: instruction
+      ? [instruction.note ? `${instruction.note} (${instruction.text})` : instruction.text]
+      : [],
+    pendingCommitments: commitments ?? [],
+  });
 
   let memorySummary: string | null = null;
   let memoryUpdatedAt: string | null = null;
@@ -163,6 +205,17 @@ async function buildContextBasis(
   }
 
   return {
+    commercial: {
+      situation: SITUATION_LABELS[fact.situation],
+      summary: fact.summary,
+      objective: fact.objective,
+      partial:
+        rows.length === 0 ||
+        rows.some((m) => {
+          const status = messageMediaStatus(m);
+          return status !== null && status !== "ready";
+        }),
+    },
     messages_considered: rows.length,
     inbound_count: rows.filter((item) => item.direction === "inbound").length,
     outbound_count: rows.filter((item) => item.direction === "outbound").length,

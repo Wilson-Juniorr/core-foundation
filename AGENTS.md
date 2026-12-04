@@ -34,6 +34,9 @@
 
 ## Post-quote execution
 
+- Commercial situation and factual pitches are selected inside the existing decision path; the executor's quality, context-version, approval and transport guards remain authoritative, so no competing sender is introduced.
+- Generic return controls must preserve explicit approval and refuse unresolved human/date/confidence locks; completing service is not evidence that a commitment was fulfilled.
+
 - Legacy policy adoption stays unavailable until adoption and dispatch share a transactional locking protocol; a failed adoption must never mutate drafts or history.
 - Stale-action recovery uses the same proven-unsent transport whitelist in selection and atomic update; filter before limiting so unresolved sends cannot starve safe drafts.
 - Explicit post-quote runs use the versioned cadence module and persisted run progress; legacy runs remain opt-in unchanged.

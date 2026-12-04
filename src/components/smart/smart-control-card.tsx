@@ -149,11 +149,24 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
 
         {basis && (run || pending.length > 0) && (
           <div className="space-y-1 border-t pt-3">
+            {basis.commercial && (
+              <div className="space-y-1 pb-2">
+                <p className="font-medium">{basis.commercial.situation}</p>
+                <p className="break-words">{basis.commercial.summary}</p>
+                <p>
+                  <span className="text-muted-foreground">Próximo objetivo: </span>
+                  {basis.commercial.objective}
+                </p>
+                {basis.commercial.partial && (
+                  <Badge variant="outline">Contexto parcial · somente fatos disponíveis</Badge>
+                )}
+              </div>
+            )}
             <p className="text-xs font-medium tracking-wide uppercase">Base usada pela IA</p>
             <p className="text-muted-foreground text-xs">
               {basis.messages_considered === 0
-                ? "Nenhuma mensagem nesta conversa — sem histórico, a IA não tem base real e a mensagem tende a ficar genérica."
-                : `${basis.messages_considered} mensagens lidas (${basis.inbound_count} do cliente, ${basis.outbound_count} nossas).`}
+                ? "Sem histórico registrado. Acompanhamento neutro, sem presumir respostas ou condições."
+                : `${basis.messages_considered} mensagens consideradas (${basis.inbound_count} do cliente, ${basis.outbound_count} nossas).`}
               {basis.untranscribed_media > 0
                 ? ` ${basis.untranscribed_media} mídia(s) sem transcrição — esse conteúdo não entrou no contexto.`
                 : ""}
@@ -165,7 +178,9 @@ export function SmartControlCard({ conversationId }: { conversationId: string | 
                 {basis.last_inbound_preview}”
               </p>
             ) : (
-              <p className="text-muted-foreground text-xs">O cliente nunca respondeu por aqui.</p>
+              <p className="text-muted-foreground text-xs">
+                Nenhuma resposta no histórico disponível.
+              </p>
             )}
             <p className="text-muted-foreground text-xs">
               {basis.memory_summary

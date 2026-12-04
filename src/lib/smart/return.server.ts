@@ -24,6 +24,7 @@ import {
   decideReturn,
   isPassiveCustomerMessage,
   isSensitiveKind,
+  serviceCompletionBlock,
   RETURN_MODE_LABELS,
   zonedDateTime,
   type HandoffKind,
@@ -63,7 +64,9 @@ export async function markHandoff(
   const at = input.at ?? new Date().toISOString();
   const { data: control } = await db
     .from("conversation_control")
-    .select("owner, handoff_at, handoff_kind, handoff_reason, sensitive_since_handoff")
+    .select(
+      "owner, handoff_at, handoff_kind, handoff_reason, sensitive_since_handoff, force_approval_next",
+    )
     .eq("conversation_id", input.conversationId)
     .maybeSingle();
 
@@ -75,8 +78,8 @@ export async function markHandoff(
     .from("conversation_control")
     .update({
       owner: "human",
-      handoff_kind: keepKind ? control!.handoff_kind : input.kind,
-      handoff_at: already ? control!.handoff_at : at,
+      handoff_kind: keepKind ? (control?.handoff_kind ?? input.kind) : input.kind,
+      handoff_at: already ? (control?.handoff_at ?? at) : at,
       handoff_reason: keepKind ? (control?.handoff_reason ?? input.reason) : input.reason,
       sensitive_since_handoff:
         (already && Boolean(control?.sensitive_since_handoff)) || isSensitiveKind(input.kind),
@@ -85,7 +88,7 @@ export async function markHandoff(
       return_at: null,
       return_reason: null,
       return_source: null,
-      force_approval_next: false,
+      force_approval_next: control?.force_approval_next ?? false,
     })
     .eq("conversation_id", input.conversationId);
 }
@@ -131,7 +134,10 @@ export async function pauseSmartRuns(
     .eq("conversation_id", conversationId)
     .in("status", ["scheduled", "needs_approval", "blocked"])
     .not("smart_strategy", "is", null)
-    .or("send_state.is.null,send_state.neq.uncertain");
+    .or("send_state.is.null,send_state.eq.rejected")
+    .is("send_started_at", null)
+    .is("message_id", null)
+    .is("executed_at", null);
 
   return (runs ?? []).length;
 }
@@ -409,6 +415,45 @@ export async function applyReturn(
   options: { mode: "auto" | "confirm"; source: string; waiveCooldown: boolean },
 ): Promise<number> {
   const manual = options.source === "manual";
+  const { data: commitments, error: commitmentError } = await db
+    .from("commitments")
+    .select("responsible, commitment_type, description")
+    .eq("conversation_id", control.conversation_id)
+    .eq("status", "pending");
+  if (commitmentError) throw new Error(commitmentError.message);
+  const hardPending = (commitments ?? []).find(
+    (c) => c.responsible === "human" || c.commitment_type === "date_review",
+  );
+  if (hardPending)
+    throw new Error(`Resolva a pendência antes de continuar: ${hardPending.description}`);
+  if (options.source === "service_complete") {
+    const { data: hold, error: holdError } = await db
+      .from("agent_instructions")
+      .select("id")
+      .eq("conversation_id", control.conversation_id)
+      .eq("status", "active")
+      .eq("kind", "hold")
+      .limit(1)
+      .maybeSingle();
+    if (holdError) throw new Error(holdError.message);
+    if (hold)
+      throw new Error(
+        "Há uma instrução explícita para aguardar. Revise essa instrução antes de continuar.",
+      );
+    const latest = await latestCustomerText(db, control.conversation_id);
+    const block = serviceCompletionBlock({
+      handoffKind: control.handoff_kind,
+      unknownMedia: control.audio_context_unknown,
+      customerAwaitingReply: Boolean(
+        control.last_inbound_at &&
+        (!control.last_human_message_at ||
+          control.last_inbound_at > control.last_human_message_at) &&
+        !isPassiveCustomerMessage(latest),
+      ),
+      commitments: commitments ?? [],
+    });
+    if (block) throw new Error(block);
+  }
   const runs = await resumableRuns(db, control.conversation_id, manual);
   if (runs.length === 0) {
     if (!manual && control.return_at) {
@@ -461,7 +506,11 @@ export async function applyReturn(
       options.mode === "confirm"
         ? "Agente voltou: a próxima mensagem espera o seu ok."
         : "Agente voltou a acompanhar.",
-    force_approval_next: options.mode === "confirm",
+    force_approval_next:
+      control.force_approval_next ||
+      options.mode === "confirm" ||
+      (options.source === "service_complete" &&
+        Boolean(control.sensitive_since_handoff || isSensitiveKind(control.handoff_kind))),
     cooldown_waived_at: options.waiveCooldown ? now : control.cooldown_waived_at,
     handoff_kind: null,
     handoff_at: null,

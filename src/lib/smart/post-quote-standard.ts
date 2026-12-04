@@ -23,7 +23,9 @@ export function standardPostQuoteDecision(
     action: strategy ? "send" : "handoff",
     strategy: strategy ?? null,
     message: strategy
-      ? POST_QUOTE_STANDARD_MESSAGES[Math.min(7, Math.max(0, (input.postQuoteContact ?? 1) - 1))]!
+      ? (POST_QUOTE_STANDARD_MESSAGES[
+          Math.min(7, Math.max(0, (input.postQuoteContact ?? 1) - 1))
+        ] ?? null)
       : null,
     reason: strategy
       ? "Acompanhamento padrão: contexto limitado; nenhuma condição comercial presumida."

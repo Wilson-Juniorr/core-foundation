@@ -1294,4 +1294,127 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     expect(run["next_contact_responsible"]).toBeTruthy();
     expect(run["next_contact_at"]).toBeTruthy();
   });
+
+  it("service completion preserves explicit approval instead of clearing it", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query("UPDATE followup_runs SET smart_state='human_active' WHERE id=$1", [
+      runId,
+    ]);
+    await patchControl(db(), conv, { owner: "human", force_approval_next: true });
+    const control = await loadControl(db(), conv);
+    if (!control) throw new Error("Missing control");
+    expect(
+      await applyReturn(db(), control, {
+        mode: "auto",
+        source: "service_complete",
+        waiveCooldown: false,
+      }),
+    ).toBe(1);
+    expect((await loadControl(db(), conv))?.force_approval_next).toBe(true);
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("service completion cannot reactivate an explicit manual pause", async () => {
+    const { runId } = await start({ history: false });
+    await controlPostQuote(db(), user, { runId, command: "pause" });
+    const before = await runFor(runId);
+    const control = await loadControl(db(), conv);
+    if (!control) throw new Error("Missing control");
+    expect(
+      await applyReturn(db(), control, {
+        mode: "auto",
+        source: "service_complete",
+        waiveCooldown: false,
+      }),
+    ).toBe(0);
+    expect(await runFor(runId)).toEqual(before);
+  });
+
+  it("service completion preserves an explicit hold instruction without mutation", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query(
+      "UPDATE followup_runs SET status='paused',smart_state='needs_human' WHERE id=$1",
+      [runId],
+    );
+    await fixture.pg.query(
+      "INSERT INTO agent_instructions(id,user_id,conversation_id,kind,status,text) VALUES($1,$2,$3,'hold','active','Tenho algo para responder')",
+      [crypto.randomUUID(), user, conv],
+    );
+    const before = await runFor(runId);
+    const control = await loadControl(db(), conv);
+    if (!control) throw new Error("Missing control");
+    await expect(
+      applyReturn(db(), control, {
+        mode: "auto",
+        source: "service_complete",
+        waiveCooldown: false,
+      }),
+    ).rejects.toThrow("instrução explícita");
+    expect(await runFor(runId)).toEqual(before);
+    expect((await fixture.pg.query("SELECT status FROM agent_instructions")).rows[0]).toEqual({
+      status: "active",
+    });
+  });
+
+  it.each(["promise", "date_review"])(
+    "generic return cannot discard pending human %s",
+    async (kind) => {
+      const { runId } = await start({ history: false });
+      await fixture.pg.query("UPDATE followup_runs SET smart_state='human_active' WHERE id=$1", [
+        runId,
+      ]);
+      await patchControl(db(), conv, { owner: "human", force_approval_next: true });
+      await fixture.pg.query(
+        "INSERT INTO commitments(id,user_id,conversation_id,responsible,commitment_type,description,status) VALUES($1,$2,$3,'human',$4,'Revisar opção por valor','pending')",
+        [crypto.randomUUID(), user, conv, kind],
+      );
+      const before = await runFor(runId);
+      const control = await loadControl(db(), conv);
+      if (!control) throw new Error("Missing control");
+      await expect(
+        applyReturn(db(), control, {
+          mode: "auto",
+          source: "service_complete",
+          waiveCooldown: false,
+        }),
+      ).rejects.toThrow("Revisar opção por valor");
+      expect(await runFor(runId)).toEqual(before);
+      expect((await loadControl(db(), conv))?.force_approval_next).toBe(true);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("real commercial decision and quality prepare one neutral logical contact in the existing engine", async () => {
+    await fixture.pg.query(
+      "UPDATE smart_flow_configs SET allowed_strategies=ARRAY['LIGHT_FOLLOWUP','SOFT_CLOSE'] WHERE flow_id=$1",
+      [flow],
+    );
+    const { decideNextStep } =
+      await vi.importActual<typeof import("./decision.server")>("./decision.server");
+    const { reviewMessage } =
+      await vi.importActual<typeof import("./quality.server")>("./quality.server");
+    fake.decision.mockImplementation(async (client, input) => {
+      const result = await decideNextStep(client, input);
+      if (!result.message) throw new Error(`Missing safe message: ${result.reason}`);
+      expect(
+        reviewMessage({
+          message: result.message,
+          contactName: null,
+          previousOutbound: [],
+          inboundTexts: [],
+          memorySummary: null,
+          sensitivePhase: false,
+          neutralFollowUp: true,
+        }).verdict,
+      ).toBe("ok");
+      return result;
+    });
+    const { runId } = await start({ history: false });
+    vi.setSystemTime(new Date("2026-03-10T13:00:00Z"));
+    expect(await evaluateSmartRun(db(), runId)).toBe("scheduled");
+    expect((await actionFor(runId))["content"]).toContain("comparar os principais pontos?");
+    expect((await actionFor(runId))["requires_approval"]).toBe(false);
+    expect((await runFor(runId))["contacts_done"]).toBe(0);
+    expect(fake.send).not.toHaveBeenCalled();
+  });
 });
