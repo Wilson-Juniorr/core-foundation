@@ -48,3 +48,4 @@
 - Post-quote opportunity selection uses a pure tested selector: only open quotes qualify, a single quote defaults automatically, and multiple quotes require explicit choice to avoid activating the wrong deal.
 - Daily operation is a read-only projection of existing batched queries on the preserved dashboard route; it must never schedule, send, reconcile or mutate a run, so navigation cannot bypass operational guards.
 - Conversation follow-up composes the existing activation, handoff and approval controls on desktop and mobile; do not introduce parallel control paths, because the same service guards must remain authoritative.
+- Follow-up entry points navigate to the existing post-quote panel; classic flows stay secondary and use the kind-filtered endpoint, so discovery never activates or replaces a run.

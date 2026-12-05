@@ -1,3 +1,9 @@
+# Descoberta do pós-cotação — correção pontual
+
+- [x] Destacar ativação dedicada e mover clássico/inteligente/agendamento para Outros fluxos, sem mutação na navegação
+- [x] Modal clássico distinto, link ao pós-cotação, recência factual e seleção/carregamento/erro/vazio legíveis
+- [x] Validar ficha/conversa, oportunidades e ciclo existente com fixtures 1440/375px; 276 testes, tipos OK, lint 0 erros/7 avisos antigos, build harness OK; evidências em docs/verification/post-quote-discovery-review.md, sem publicar
+
 # Ativação imediata com envio protegido — correção prioritária
 
 - [x] Reproduzir a barreira na base: owner humano criava ciclo pausado e sem revisão; cooldown de 24h é defer de envio, não regra de 48h na ativação

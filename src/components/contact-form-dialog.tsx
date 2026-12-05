@@ -402,9 +402,13 @@ export function ContactFormDialog({
               <div className="flex items-center gap-2">
                 <Zap className="size-4 text-primary" />
                 <Label htmlFor="start-flow" className="text-sm font-medium">
-                  Iniciar follow-up no cadastro
+                  Outros fluxos no cadastro
                 </Label>
               </div>
+              <p className="text-xs text-muted-foreground">
+                Pós-cotação: salve o cliente e use Ativar pós-cotação na ficha para conferir a
+                oportunidade e o primeiro retorno.
+              </p>
               <Select value={flowId} onValueChange={setFlowId}>
                 <SelectTrigger id="start-flow">
                   <SelectValue placeholder="Não iniciar agora" />

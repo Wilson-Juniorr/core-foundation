@@ -194,6 +194,9 @@ export function PostQuotePanel({
   );
   return (
     <section
+      id="pos-cotacao"
+      data-post-quote-panel
+      tabIndex={-1}
       className="space-y-5 rounded-xl border bg-card p-4 shadow-panel sm:p-5"
       aria-label="Pós-cotação"
     >

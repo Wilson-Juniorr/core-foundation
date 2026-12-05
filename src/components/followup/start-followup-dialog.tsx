@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ import { ACTION_TYPE_LABELS } from "@/lib/followup/labels";
 import { isSendablePhone } from "@/lib/domain/phone";
 import { contactSignalsQuery } from "@/lib/crm.queries";
 import { formatRelative } from "@/lib/domain/datetime";
+import { activeClassicFlows, canStartClassicFlow } from "@/lib/followup/classic-start";
 
 export function StartFollowupDialog({
   open,
@@ -36,6 +38,8 @@ export function StartFollowupDialog({
   contactPhone,
   opportunityId,
   hasActiveRun,
+  hasProtectedRun = false,
+  onPostQuote,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -45,14 +49,17 @@ export function StartFollowupDialog({
   contactPhone?: string | null;
   opportunityId?: string | null;
   hasActiveRun: boolean;
+  hasProtectedRun?: boolean;
+  onPostQuote?: () => void;
 }) {
   const queryClient = useQueryClient();
-  const flows = useQuery(flowsQuery());
+  const flows = useQuery({ ...flowsQuery(), enabled: open });
+  const navigatingToPostQuote = useRef(false);
   const [flowId, setFlowId] = useState<string | null>(null);
   const preview = useQuery({ ...flowPreviewQuery(flowId), enabled: open && Boolean(flowId) });
   const signals = useQuery({ ...contactSignalsQuery([contactId]), enabled: open });
   const lastInboundAt = signals.data?.[0]?.last_inbound_at ?? null;
-  // Cliente que respondeu há pouco merece atenção humana antes de automação.
+  // Informação factual; recência não é condição de habilitação da inscrição.
   const repliedRecently = lastInboundAt
     ? Date.now() - new Date(lastInboundAt).getTime() < 3 * 24 * 60 * 60 * 1000
     : false;
@@ -65,17 +72,22 @@ export function StartFollowupDialog({
     if (!open) setFlowId(null);
   }, [open]);
 
+  const activeFlows = activeClassicFlows(flows.isError ? [] : (flows.data ?? []));
+  const selectedFlow = activeFlows.find((flow) => flow.id === flowId);
   const startMutation = useMutation({
-    mutationFn: () =>
-      startFollowupFlow({
+    mutationFn: () => {
+      if (!selectedFlow || !canStart || hasProtectedRun)
+        throw new Error("Selecione um fluxo clássico disponível para continuar.");
+      return startFollowupFlow({
         data: {
-          flowId: flowId!,
+          flowId: selectedFlow.id,
           contactId,
           conversationId: conversationId ?? null,
           opportunityId: opportunityId ?? null,
           replaceExisting: hasActiveRun,
         },
-      }),
+      });
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: followupKeys.root });
       toast.success("Follow-up iniciado.");
@@ -85,26 +97,60 @@ export function StartFollowupDialog({
       toast.error(error instanceof Error ? error.message : "Não foi possível iniciar o follow-up."),
   });
 
-  const activeFlows = (flows.data ?? []).filter((flow) => flow.is_active);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          if (navigatingToPostQuote.current && onPostQuote) {
+            event.preventDefault();
+            navigatingToPostQuote.current = false;
+            onPostQuote();
+          }
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>Iniciar follow-up</DialogTitle>
+          <DialogTitle>Outros fluxos · etapas fixas</DialogTitle>
           <DialogDescription>
             {canStart
-              ? "Escolha o fluxo. As mensagens são enviadas automaticamente e param quando o cliente responder."
+              ? "Fluxos clássicos com etapas definidas. Para acompanhar uma cotação, use a ativação de pós-cotação."
               : "Este cliente não tem telefone válido cadastrado. Adicione o número com DDD para iniciar pelo WhatsApp."}
           </DialogDescription>
         </DialogHeader>
 
+        {onPostQuote ? (
+          <Button
+            variant="outline"
+            onClick={() => {
+              navigatingToPostQuote.current = true;
+              onOpenChange(false);
+            }}
+          >
+            Ir para ativação de pós-cotação
+          </Button>
+        ) : (
+          <Button asChild variant="outline">
+            <Link
+              to="/clientes/$contactId"
+              params={{ contactId }}
+              search={{ aba: "acompanhamento" }}
+              hash="pos-cotacao"
+              onClick={() => onOpenChange(false)}
+            >
+              Ir para ativação de pós-cotação
+            </Link>
+          </Button>
+        )}
+
         {canStart && (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Fluxo</Label>
+              <Label htmlFor="classic-flow">Fluxo clássico</Label>
               <Select value={flowId ?? ""} onValueChange={setFlowId}>
-                <SelectTrigger>
+                <SelectTrigger
+                  id="classic-flow"
+                  disabled={flows.isPending || flows.isError || activeFlows.length === 0}
+                  aria-describedby="classic-flow-help"
+                >
                   <SelectValue placeholder="Selecione um fluxo ativo" />
                 </SelectTrigger>
                 <SelectContent>
@@ -115,11 +161,26 @@ export function StartFollowupDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {activeFlows.length === 0 && (
-                <p className="text-muted-foreground text-xs">
-                  Nenhum fluxo ativo. Crie um fluxo em Follow-ups.
-                </p>
-              )}
+              <div
+                id="classic-flow-help"
+                className="text-xs text-muted-foreground"
+                aria-live="polite"
+              >
+                {flows.isPending ? (
+                  <p>Carregando fluxos…</p>
+                ) : flows.isError ? (
+                  <div role="alert" className="space-y-2">
+                    <p>Não foi possível carregar os fluxos.</p>
+                    <Button variant="outline" size="sm" onClick={() => flows.refetch()}>
+                      Tentar novamente
+                    </Button>
+                  </div>
+                ) : activeFlows.length === 0 ? (
+                  <p>Nenhum fluxo clássico ativo. Gerencie os fluxos em Follow-ups.</p>
+                ) : !selectedFlow ? (
+                  <p>Selecione um fluxo para continuar.</p>
+                ) : null}
+              </div>
             </div>
 
             {willCreateConversation && (
@@ -145,17 +206,23 @@ export function StartFollowupDialog({
             )}
 
             {repliedRecently && lastInboundAt && (
-              <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                Este cliente respondeu {formatRelative(lastInboundAt)}. Confirme se faz sentido
-                automatizar agora — talvez uma resposta sua pessoalmente funcione melhor.
-              </div>
+              <p className="text-xs text-muted-foreground">
+                Última resposta {formatRelative(lastInboundAt)} · {formatDateTime(lastInboundAt)}.
+              </p>
             )}
 
-            {hasActiveRun && (
-              <p className="text-muted-foreground text-xs">
-                Já existe um follow-up em andamento nesta conversa. Ele será encerrado e
-                substituído.
+            {hasProtectedRun ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                Já existe acompanhamento inteligente. Consulte a agenda no pós-cotação; este fluxo
+                não pode substituí-lo.
               </p>
+            ) : (
+              hasActiveRun && (
+                <p className="text-muted-foreground text-xs">
+                  Já existe um follow-up em andamento nesta conversa. Ele será encerrado e
+                  substituído.
+                </p>
+              )
             )}
           </div>
         )}
@@ -166,10 +233,17 @@ export function StartFollowupDialog({
           </Button>
           <Button
             onClick={() => startMutation.mutate()}
-            disabled={!flowId || !canStart || startMutation.isPending}
+            disabled={
+              !canStartClassicFlow({
+                selected: Boolean(selectedFlow),
+                canContact: canStart,
+                pending: startMutation.isPending,
+                protectedRun: hasProtectedRun,
+              })
+            }
           >
             {startMutation.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
-            Iniciar
+            Iniciar fluxo clássico
           </Button>
         </DialogFooter>
       </DialogContent>

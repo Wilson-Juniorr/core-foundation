@@ -186,10 +186,22 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
           ) : null}
 
           {item.contact_id && item.conversation_id ? (
-            <Button variant="outline" size="sm" onClick={() => setFlowOpen(true)}>
-              <Repeat className="size-4" />
-              Iniciar fluxo
-            </Button>
+            <>
+              <Button asChild size="sm">
+                <Link
+                  to="/clientes/$contactId"
+                  params={{ contactId: item.contact_id }}
+                  search={{ aba: "acompanhamento" }}
+                  hash="pos-cotacao"
+                >
+                  Ativar pós-cotação
+                </Link>
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setFlowOpen(true)}>
+                <Repeat className="size-4" />
+                Outros fluxos
+              </Button>
+            </>
           ) : null}
 
           <Button variant="outline" size="sm" disabled={busy} onClick={() => suggest.mutate()}>

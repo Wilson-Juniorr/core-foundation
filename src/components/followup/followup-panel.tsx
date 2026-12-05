@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Brain, CalendarClock, Pause, Play, Plus, Square, X } from "lucide-react";
+import { Brain, CalendarClock, Pause, Play, Ellipsis, Square, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ScheduleMessageDialog } from "@/components/followup/schedule-message-dialog";
@@ -9,6 +10,12 @@ import { StartSmartFlowDialog } from "@/components/smart/start-smart-flow-dialog
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatDateTime } from "@/lib/domain/datetime";
 import {
   cancelFollowupRun,
@@ -45,6 +52,23 @@ export function FollowupPanel({
   compact?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const openPostQuote = () => {
+    const panel = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-post-quote-panel]"),
+    ).find((candidate) => candidate.getClientRects().length > 0);
+    if (panel) {
+      panel.scrollIntoView({ block: "start" });
+      panel.focus({ preventScroll: true });
+      return;
+    }
+    void navigate({
+      to: "/clientes/$contactId",
+      params: { contactId },
+      search: { aba: "acompanhamento" },
+      hash: "pos-cotacao",
+    });
+  };
   const [starting, setStarting] = useState(false);
   const [startingSmart, setStartingSmart] = useState(false);
   const [scheduling, setScheduling] = useState(false);
@@ -97,24 +121,35 @@ export function FollowupPanel({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-        <CardTitle className="text-base">Follow-up</CardTitle>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => setStarting(true)}>
-            <Plus className="mr-1 size-4" />
-            {run ? "Trocar fluxo" : "Iniciar"}
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3">
+        <CardTitle className="text-base">Acompanhamento</CardTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" className="min-h-11" onClick={openPostQuote}>
+            <Play className="size-4" />
+            {run?.flow_kind === "smart" ? "Ver pós-cotação" : "Ativar pós-cotação"}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => setStartingSmart(true)}>
-            <Brain className="mr-1 size-4" />
-            Inteligente
-          </Button>
-
-          {conversationId && (
-            <Button size="sm" variant="ghost" onClick={() => setScheduling(true)}>
-              <CalendarClock className="mr-1 size-4" />
-              Agendar
-            </Button>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" className="min-h-11" variant="outline">
+                <Ellipsis className="size-4" />
+                Outros fluxos
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setStarting(true)}>
+                Fluxo clássico · etapas fixas
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setStartingSmart(true)}>
+                Outros fluxos inteligentes
+              </DropdownMenuItem>
+              {conversationId && (
+                <DropdownMenuItem onSelect={() => setScheduling(true)}>
+                  <CalendarClock className="size-4" />
+                  Agendar mensagem
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
@@ -255,6 +290,8 @@ export function FollowupPanel({
         contactPhone={contactPhone ?? null}
         opportunityId={opportunityId ?? null}
         hasActiveRun={Boolean(run)}
+        hasProtectedRun={run?.flow_kind === "smart"}
+        onPostQuote={openPostQuote}
       />
       <StartSmartFlowDialog
         open={startingSmart}

@@ -1,0 +1,5 @@
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+conversation focus 1440 {'id': 'pos-cotacao', 'tag': 'SECTION', 'text': 'AcompanhamentoPós-cotaçãoNão ativadoCotação selecionadaCotação sintéticaModo automático · aprovações, pausas e pendência', 'panels': 1}
+{"viewport": 1440, "ficha": "ok", "recencia_com_selecao": "habilitado", "navegacao_sem_mutacao": "ok", "oportunidades": "ok", "ciclo_existente": "preservado", "loading_erro_vazio_retry": "ok", "conversa": "ok", "overflow": false, "page_errors": []}
+conversation focus 375 {'id': 'pos-cotacao', 'tag': 'SECTION', 'text': 'AcompanhamentoPós-cotaçãoNão ativadoCotação selecionadaCotação sintéticaModo automático · aprovações, pausas e pendência', 'panels': 2}
+{"viewport": 375, "ficha": "ok", "recencia_com_selecao": "habilitado", "navegacao_sem_mutacao": "ok", "oportunidades": "ok", "ciclo_existente": "preservado", "loading_erro_vazio_retry": "ok", "conversa": "ok", "overflow": false, "page_errors": []}
