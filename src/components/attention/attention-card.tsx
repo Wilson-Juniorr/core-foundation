@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { GenerateMessageDialog } from "@/components/library/generate-message-dialog";
-import { StartFollowupDialog } from "@/components/followup/start-followup-dialog";
+import { ActivateFollowupDialog } from "@/components/followup/activate-followup-dialog";
 import {
   closeAttentionItem,
   snoozeAttentionItem,
@@ -185,23 +185,11 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
             </Button>
           ) : null}
 
-          {item.contact_id && item.conversation_id ? (
-            <>
-              <Button asChild size="sm">
-                <Link
-                  to="/clientes/$contactId"
-                  params={{ contactId: item.contact_id }}
-                  search={{ aba: "acompanhamento" }}
-                  hash="pos-cotacao"
-                >
-                  Ativar pós-cotação
-                </Link>
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setFlowOpen(true)}>
-                <Repeat className="size-4" />
-                Outros fluxos
-              </Button>
-            </>
+          {item.contact_id ? (
+            <Button size="sm" onClick={() => setFlowOpen(true)}>
+              <Repeat className="size-4" />
+              Ativar acompanhamento
+            </Button>
           ) : null}
 
           <Button variant="outline" size="sm" disabled={busy} onClick={() => suggest.mutate()}>
@@ -296,14 +284,13 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
         />
       ) : null}
 
-      {item.contact_id && item.conversation_id ? (
-        <StartFollowupDialog
+      {item.contact_id ? (
+        <ActivateFollowupDialog
           open={flowOpen}
           onOpenChange={setFlowOpen}
           contactId={item.contact_id}
           conversationId={item.conversation_id}
           opportunityId={item.opportunity_id}
-          hasActiveRun={false}
         />
       ) : null}
     </Card>

@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  activateFollowupSchema,
+  activationContextSchema,
   flowIdSchema,
   flowInputSchema,
   followupListSchema,
@@ -22,6 +24,8 @@ import type {
   StartFlowPreview,
   UserSettings,
 } from "./followup/types";
+import type { ActivatableFlow } from "./followup/activation";
+import type { ActivationContext, ActivationResult } from "./followup/activation.server";
 
 export const listFollowupFlows = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -87,9 +91,52 @@ export const previewFollowupFlow = createServerFn({ method: "GET" })
 export const startFollowupFlow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => startFlowSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ runId: string }> => {
+  .handler(async ({ data, context }): Promise<{ runId: string; existing: boolean }> => {
     const { startFlow } = await import("./followup/engine.server");
     return startFlow(context.userId, data);
+  });
+
+/** Fluxos ativos de todos os tipos para a entrada comum "Ativar acompanhamento". */
+export const listActivatableFlowsFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<ActivatableFlow[]> => {
+    const { listActivatableFlows } = await import("./followup/activation.server");
+    return listActivatableFlows(context.supabase, context.userId);
+  });
+
+export const getActivationContextFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => activationContextSchema.parse(input))
+  .handler(async ({ data, context }): Promise<ActivationContext> => {
+    const { loadActivationContext } = await import("./followup/activation.server");
+    return loadActivationContext(context.supabase, context.userId, {
+      contactId: data.contactId,
+      conversationId: data.conversationId ?? null,
+    });
+  });
+
+export const activateFollowupFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => activateFollowupSchema.parse(input))
+  .handler(async ({ data, context }): Promise<ActivationResult> => {
+    // Posse verificada com a sessão do usuário antes do cliente privilegiado.
+    const { data: contact } = await context.supabase
+      .from("contacts")
+      .select("id")
+      .eq("id", data.contactId)
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!contact) throw new Error("Cliente não encontrado.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { activateFollowup } = await import("./followup/activation.server");
+    return activateFollowup(supabaseAdmin, context.userId, {
+      flowId: data.flowId,
+      contactId: data.contactId,
+      conversationId: data.conversationId ?? null,
+      opportunityId: data.opportunityId ?? null,
+      replaceClassic: data.replaceClassic,
+      contextNote: data.contextNote,
+    });
   });
 
 export const pauseFollowupRun = createServerFn({ method: "POST" })

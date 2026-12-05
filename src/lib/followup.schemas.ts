@@ -158,6 +158,30 @@ export const startFlowSchema = z.object({
   replaceExisting: z.boolean().optional().default(false),
 });
 
+export const activationContextSchema = z.object({
+  contactId: z.string().uuid(),
+  conversationId: z.string().uuid().optional().nullable(),
+});
+
+export const activateFollowupSchema = z.object({
+  flowId: z.string().uuid(),
+  contactId: z.string().uuid(),
+  conversationId: z.string().uuid().optional().nullable(),
+  opportunityId: z.string().uuid().optional().nullable(),
+  /** Encerrar outro fluxo clássico só quando o usuário confirmou explicitamente. */
+  replaceClassic: z.boolean().optional().default(false),
+  contextNote: z
+    .string()
+    .trim()
+    .max(1500)
+    .optional()
+    .nullable()
+    .transform((value) => (value ? value : null))
+    .refine((value) => value === null || value.length >= 20, {
+      message: "Descreva o que ficou combinado com pelo menos 20 caracteres, ou deixe em branco.",
+    }),
+});
+
 export const previewFlowSchema = z.object({
   flowId: z.string().uuid(),
 });

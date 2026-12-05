@@ -1,0 +1,177 @@
+/**
+ * Entrada comum "Ativar acompanhamento" (funções puras, testadas).
+ *
+ * A rota de cada fluxo vem só de `kind` e `policy_key` persistidos — nunca do
+ * nome. Recência de conversa não entra aqui: ela só ajusta o primeiro envio,
+ * conforme as regras de cada fluxo, no agendamento e no pré-envio.
+ */
+export const POST_QUOTE_POLICY_KEY = "post_quote_v1";
+
+export type ActivationRoute = "classic" | "smart" | "post_quote";
+
+export const ACTIVATION_ROUTE_LABELS: Record<ActivationRoute, string> = {
+  classic: "Etapas fixas",
+  smart: "Inteligente",
+  post_quote: "Pós-cotação",
+};
+
+export type ActivatableFlow = {
+  id: string;
+  name: string;
+  description: string | null;
+  kind: string;
+  policy_key: string | null;
+  is_active: boolean;
+  step_count: number;
+};
+
+export type LiveRunSummary = {
+  id: string;
+  flow_id: string;
+  flow_name: string;
+  kind: string;
+  policy_key: string | null;
+  status: string;
+  opportunity_id: string | null;
+};
+
+export type ActivationOption = {
+  id: string;
+  name: string;
+  description: string | null;
+  route: ActivationRoute;
+  detail: string;
+  available: boolean;
+  /** Condição concreta que impede, com a ação corretiva. */
+  blockedReason: string | null;
+  /** O mesmo fluxo já está em andamento: ativar de novo só mostra a agenda existente. */
+  alreadyActive: boolean;
+  /** Bloqueado pelo ciclo vivo deste cliente (mensagem completa em liveRunConflictMessage). */
+  blockedByLive: boolean;
+  /** Só fluxos clássicos podem ser substituídos, e só com confirmação explícita. */
+  replacesClassic: LiveRunSummary | null;
+  needsOpportunity: boolean;
+};
+
+export function activationRoute(flow: {
+  kind: string;
+  policy_key: string | null;
+}): ActivationRoute | null {
+  if (flow.kind === "classic") return flow.policy_key === null ? "classic" : null;
+  if (flow.kind === "smart") {
+    if (flow.policy_key === null) return "smart";
+    if (flow.policy_key === POST_QUOTE_POLICY_KEY) return "post_quote";
+  }
+  return null;
+}
+
+const STATUS_WORDS: Record<string, string> = { active: "em andamento", paused: "pausado" };
+
+export function liveRunLabel(run: Pick<LiveRunSummary, "flow_name" | "status">): string {
+  return `“${run.flow_name}” (${STATUS_WORDS[run.status] ?? run.status})`;
+}
+
+/** Mensagem única de conflito: nomeia o ciclo existente e diz o que fazer. Nada é cancelado. */
+export function liveRunConflictMessage(
+  run: Pick<LiveRunSummary, "flow_name" | "status" | "kind" | "policy_key">,
+): string {
+  const legacySmart = run.kind === "smart" && run.policy_key === null;
+  return (
+    `Já existe ${liveRunLabel(run)} nesta conversa. ` +
+    (legacySmart
+      ? "É um acompanhamento inteligente antigo; ele não é convertido nem cancelado automaticamente. "
+      : "") +
+    "Para ativar outro, encerre o atual em Acompanhamento. Nada foi alterado."
+  );
+}
+
+function isSameCycle(flow: ActivatableFlow, route: ActivationRoute, live: LiveRunSummary) {
+  if (live.flow_id !== flow.id) return false;
+  // Pós-cotação: o mesmo fluxo com outra oportunidade é outro ciclo.
+  return route !== "post_quote" || live.policy_key === POST_QUOTE_POLICY_KEY;
+}
+
+export function buildActivationOptions(input: {
+  flows: ActivatableFlow[];
+  live: LiveRunSummary | null;
+  openOpportunityCount: number;
+}): ActivationOption[] {
+  const options: ActivationOption[] = [];
+  for (const flow of input.flows) {
+    if (!flow.is_active) continue;
+    const route = activationRoute(flow);
+    if (!route) continue;
+    const detail =
+      route === "classic"
+        ? `${ACTIVATION_ROUTE_LABELS.classic} · ${flow.step_count} etapa(s)`
+        : ACTIVATION_ROUTE_LABELS[route];
+    let blockedReason: string | null = null;
+    let blockedByLive = false;
+    let alreadyActive = false;
+    let replacesClassic: LiveRunSummary | null = null;
+
+    if (route === "classic" && flow.step_count === 0) {
+      blockedReason = "Este fluxo ainda não tem etapas. Adicione etapas em Follow-ups.";
+    } else if (input.live && isSameCycle(flow, route, input.live)) {
+      alreadyActive = true;
+    } else if (input.live) {
+      const liveIsClassic = input.live.kind === "classic" && input.live.policy_key === null;
+      if (route === "classic" && liveIsClassic) replacesClassic = input.live;
+      else {
+        blockedReason = liveRunConflictMessage(input.live);
+        blockedByLive = true;
+      }
+    } else if (route === "post_quote" && input.openOpportunityCount === 0) {
+      blockedReason =
+        "O pós-cotação acompanha uma cotação: crie uma oportunidade aberta para este cliente.";
+    }
+
+    options.push({
+      id: flow.id,
+      name: flow.name,
+      description: flow.description,
+      route,
+      detail,
+      available: blockedReason === null,
+      blockedReason,
+      blockedByLive,
+      alreadyActive,
+      replacesClassic,
+      needsOpportunity: route === "post_quote",
+    });
+  }
+  const order: Record<ActivationRoute, number> = { post_quote: 0, smart: 1, classic: 2 };
+  return options.sort(
+    (a, b) =>
+      Number(b.available) - Number(a.available) ||
+      order[a.route] - order[b.route] ||
+      a.name.localeCompare(b.name, "pt-BR"),
+  );
+}
+
+/** Uma única opção disponível é pré-selecionada; várias exigem escolha. */
+export function defaultActivationOption(options: ActivationOption[]): ActivationOption | null {
+  const available = options.filter((option) => option.available);
+  return available.length === 1 ? (available[0] ?? null) : null;
+}
+
+export function activationSubmitBlocker(input: {
+  option: ActivationOption | null;
+  canContact: boolean;
+  contactBlockedReason: string | null;
+  opportunityId: string | null;
+  confirmReplace: boolean;
+  pending: boolean;
+}): string | null {
+  if (input.contactBlockedReason) return input.contactBlockedReason;
+  if (!input.canContact)
+    return "Cadastre um telefone válido com DDD para acompanhar pelo WhatsApp.";
+  if (!input.option) return "Escolha um fluxo para continuar.";
+  if (!input.option.available) return input.option.blockedReason;
+  if (input.option.needsOpportunity && !input.option.alreadyActive && !input.opportunityId)
+    return "Escolha a oportunidade (cotação) que este pós-cotação vai acompanhar.";
+  if (input.option.replacesClassic && !input.confirmReplace)
+    return `Confirme o encerramento de ${liveRunLabel(input.option.replacesClassic)} para iniciar este fluxo.`;
+  if (input.pending) return "Ativando…";
+  return null;
+}

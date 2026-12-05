@@ -11,7 +11,8 @@ import { loadPostQuoteMessages } from "./post-quote-history.server";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { nextSilenceContact, POST_QUOTE_FLOW_NAME, POST_QUOTE_POLICY } from "./post-quote-cadence";
+import { nextSilenceContact, POST_QUOTE_POLICY } from "./post-quote-cadence";
+import { liveRunConflictMessage } from "@/lib/followup/activation";
 import { standardPostQuoteDecision } from "./post-quote-standard";
 import type { Database } from "@/integrations/supabase/types";
 import { writeAudit } from "@/lib/audit/log.server";
@@ -115,14 +116,14 @@ export async function startSmartFlow(
     postQuoteContextNote?: string;
     postQuoteProposalSource?: "consultant_declaration" | "conversation_history" | null;
   },
-): Promise<{ runId: string; evaluateAt: string }> {
+): Promise<{ runId: string; evaluateAt: string; existing?: boolean }> {
   const config = await loadConfig(db, input.flowId);
   if (!config)
     throw new SmartFlowError("Este fluxo não tem configuração inteligente.", "no_config");
 
   const { data: flow } = await db
     .from("followup_flows")
-    .select("id, name, kind, is_active")
+    .select("id, name, kind, is_active, policy_key")
     .eq("id", input.flowId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -132,25 +133,52 @@ export async function startSmartFlow(
   if (!flow.is_active) {
     throw new SmartFlowError("Este fluxo está desativado.", "inactive");
   }
-  if (flow.name === POST_QUOTE_FLOW_NAME && input.policyKey !== POST_QUOTE_POLICY) {
+  const postQuoteRequested = input.policyKey === POST_QUOTE_POLICY;
+  // Política explícita do fluxo (nunca o nome): o pós-cotação tem serviço próprio.
+  if ((flow.policy_key ?? null) !== (input.policyKey ?? null)) {
     throw new SmartFlowError(
-      "Use Ativar pós-cotação na ficha do cliente.",
+      flow.policy_key === POST_QUOTE_POLICY
+        ? "Este fluxo é de pós-cotação: ative-o em Ativar acompanhamento escolhendo a oportunidade da cotação."
+        : "Este fluxo não é de pós-cotação.",
       "post_quote_activation_required",
     );
   }
 
   // Um acompanhamento por conversa: clássico ou inteligente, nunca os dois.
-  const { data: conflicting } = await db
-    .from("followup_runs")
-    .select("id")
-    .eq("conversation_id", input.conversationId)
-    .in("status", ["active", "paused"])
-    .limit(1);
-  if ((conflicting ?? []).length > 0) {
-    throw new SmartFlowError(
-      "Já existe um acompanhamento ativo nesta conversa. Encerre antes de iniciar outro.",
-      "conflict",
-    );
+  const liveInConversation = async () => {
+    const { data } = await db
+      .from("followup_runs")
+      .select("id, flow_id, status, policy_key, next_evaluation_at, started_at")
+      .eq("conversation_id", input.conversationId)
+      .in("status", ["active", "paused"])
+      .limit(1);
+    const live = data?.[0] ?? null;
+    if (!live) return null;
+    const { data: liveFlow } = await db
+      .from("followup_flows")
+      .select("name, kind")
+      .eq("id", live.flow_id)
+      .maybeSingle();
+    return {
+      ...live,
+      message: liveRunConflictMessage({
+        flow_name: liveFlow?.name ?? "Acompanhamento",
+        kind: liveFlow?.kind ?? "smart",
+        policy_key: live.policy_key,
+        status: live.status,
+      }),
+    };
+  };
+  const conflicting = await liveInConversation();
+  if (conflicting) {
+    // Retry/duplo clique do mesmo fluxo inteligente: devolve o ciclo existente.
+    if (!postQuoteRequested && conflicting.flow_id === input.flowId)
+      return {
+        runId: conflicting.id,
+        evaluateAt: conflicting.next_evaluation_at ?? conflicting.started_at,
+        existing: true,
+      };
+    throw new SmartFlowError(conflicting.message, "conflict");
   }
 
   const { data: preferences } = await db
@@ -205,8 +233,19 @@ export async function startSmartFlow(
     })
     .select("id")
     .single();
-  if (error)
+  if (error) {
+    if (error.code === "23505" && !postQuoteRequested) {
+      const winner = await liveInConversation();
+      if (winner?.flow_id === input.flowId)
+        return {
+          runId: winner.id,
+          evaluateAt: winner.next_evaluation_at ?? winner.started_at,
+          existing: true,
+        };
+      if (winner) throw new SmartFlowError(winner.message, "conflict");
+    }
     throw new SmartFlowError(error.message, error.code === "23505" ? "conflict" : "insert_failed");
+  }
 
   await ensureControl(db, userId, input.conversationId);
   if (!postQuote)

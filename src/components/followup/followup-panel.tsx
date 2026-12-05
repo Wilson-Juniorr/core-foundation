@@ -5,8 +5,7 @@ import { Brain, CalendarClock, Pause, Play, Ellipsis, Square, X } from "lucide-r
 import { toast } from "sonner";
 
 import { ScheduleMessageDialog } from "@/components/followup/schedule-message-dialog";
-import { StartFollowupDialog } from "@/components/followup/start-followup-dialog";
-import { StartSmartFlowDialog } from "@/components/smart/start-smart-flow-dialog";
+import { ActivateFollowupDialog } from "@/components/followup/activate-followup-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,7 +69,6 @@ export function FollowupPanel({
     });
   };
   const [starting, setStarting] = useState(false);
-  const [startingSmart, setStartingSmart] = useState(false);
   const [scheduling, setScheduling] = useState(false);
 
   const summary = useQuery(
@@ -124,23 +122,20 @@ export function FollowupPanel({
       <CardHeader className="flex flex-wrap items-start justify-between gap-3 pb-3">
         <CardTitle className="text-base">Acompanhamento</CardTitle>
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" className="min-h-11" onClick={openPostQuote}>
+          <Button size="sm" className="min-h-11" onClick={() => setStarting(true)}>
             <Play className="size-4" />
-            {run?.flow_kind === "smart" ? "Ver pós-cotação" : "Ativar pós-cotação"}
+            Ativar acompanhamento
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" className="min-h-11" variant="outline">
                 <Ellipsis className="size-4" />
-                Outros fluxos
+                Mais
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setStarting(true)}>
-                Fluxo clássico · etapas fixas
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setStartingSmart(true)}>
-                Outros fluxos inteligentes
+              <DropdownMenuItem onSelect={openPostQuote}>
+                Ver painel de pós-cotação
               </DropdownMenuItem>
               {conversationId && (
                 <DropdownMenuItem onSelect={() => setScheduling(true)}>
@@ -282,20 +277,9 @@ export function FollowupPanel({
         )}
       </CardContent>
 
-      <StartFollowupDialog
+      <ActivateFollowupDialog
         open={starting}
         onOpenChange={setStarting}
-        contactId={contactId}
-        conversationId={conversationId}
-        contactPhone={contactPhone ?? null}
-        opportunityId={opportunityId ?? null}
-        hasActiveRun={Boolean(run)}
-        hasProtectedRun={run?.flow_kind === "smart"}
-        onPostQuote={openPostQuote}
-      />
-      <StartSmartFlowDialog
-        open={startingSmart}
-        onOpenChange={setStartingSmart}
         contactId={contactId}
         conversationId={conversationId}
         opportunityId={opportunityId ?? null}

@@ -4,6 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { logEvent } from "@/lib/crm.server";
 import { type DispatchCheck, WhatsAppDispatchCancelled } from "@/lib/whatsapp/dispatch";
 import { waLog } from "@/lib/whatsapp/log.server";
+import { liveRunConflictMessage } from "./activation";
 import { firstNameOf, PlaceholderError, renderContent } from "./labels";
 import {
   computeScheduledFor,
@@ -42,7 +43,8 @@ export class FollowupError extends Error {
       | "not_found"
       | "invalid_state"
       | "window"
-      | "blocked",
+      | "blocked"
+      | "wrong_kind",
   ) {
     super(message);
     this.name = "FollowupError";
@@ -249,6 +251,13 @@ async function loadFlowWithSteps(db: Admin, userId: string, flowId: string) {
       .order("position", { ascending: true }),
   ]);
   if (!flow) throw new FollowupError("Fluxo não encontrado.", "not_found");
+  // Rota explícita por kind: um fluxo inteligente nunca entra pelo motor clássico.
+  if (flow.kind !== "classic" || flow.policy_key !== null) {
+    throw new FollowupError(
+      "Este fluxo é inteligente e não tem etapas fixas. Use Ativar acompanhamento para ativá-lo.",
+      "wrong_kind",
+    );
+  }
   if (!steps || steps.length === 0) {
     throw new FollowupError("Este fluxo ainda não possui etapas.", "flow_empty");
   }
@@ -362,6 +371,8 @@ export async function findLiveRun(db: Admin, conversationId: string) {
     .select("*")
     .eq("conversation_id", conversationId)
     .in("status", ["active", "paused"])
+    .order("started_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
   return data;
 }
@@ -398,7 +409,7 @@ export async function startFlow(
     opportunityId?: string | null | undefined;
     replaceExisting?: boolean | undefined;
   },
-): Promise<{ runId: string }> {
+): Promise<{ runId: string; existing: boolean }> {
   const db = await adminClient();
   const { flow, steps } = await loadFlowWithSteps(db, userId, input.flowId);
   if (!flow.is_active) throw new FollowupError("Este fluxo está desativado.", "flow_inactive");
@@ -416,8 +427,14 @@ export async function startFlow(
 
   const existing = await findLiveRun(db, conversationId);
   if (existing) {
-    if (!input.replaceExisting) {
-      throw new FollowupError("Este cliente já possui um acompanhamento ativo.", "run_exists");
+    // Duplo clique/retry do mesmo fluxo: um único ciclo, agenda preservada.
+    if (existing.flow_id === flow.id) return { runId: existing.id, existing: true };
+    const live = await describeLiveRun(db, existing);
+    const replaceable = live.kind === "classic" && live.policy_key === null;
+    // Substituição só de outro clássico e só com confirmação explícita; ciclos
+    // inteligentes/pós-cotação nunca são cancelados por esta entrada.
+    if (!input.replaceExisting || !replaceable) {
+      throw new FollowupError(liveRunConflictMessage(live), "run_exists");
     }
     await cancelRun(userId, existing.id, "replaced");
   }
@@ -441,7 +458,18 @@ export async function startFlow(
     .single();
   if (error) {
     if (error.code === "23505") {
-      throw new FollowupError("Este cliente já possui um acompanhamento ativo.", "run_exists");
+      // Corrida entre duas ativações: o índice de um ciclo vivo por conversa decide.
+      const winner = await findLiveRun(db, conversationId);
+      if (winner?.flow_id === flow.id) return { runId: winner.id, existing: true };
+      if (winner)
+        throw new FollowupError(
+          liveRunConflictMessage(await describeLiveRun(db, winner)),
+          "run_exists",
+        );
+      throw new FollowupError(
+        "Outra ativação está em andamento. Atualize e confira.",
+        "run_exists",
+      );
     }
     throw new Error(error.message);
   }
@@ -471,7 +499,21 @@ export async function startFlow(
     },
   });
 
-  return { runId: run.id };
+  return { runId: run.id, existing: false };
+}
+
+async function describeLiveRun(db: Admin, run: RunRow) {
+  const { data: flow } = await db
+    .from("followup_flows")
+    .select("name, kind")
+    .eq("id", run.flow_id)
+    .maybeSingle();
+  return {
+    flow_name: flow?.name ?? "Acompanhamento",
+    kind: flow?.kind ?? "smart",
+    policy_key: run.policy_key,
+    status: run.status,
+  };
 }
 
 /* ------------------------- pausar / retomar / cancelar ------------------------- */

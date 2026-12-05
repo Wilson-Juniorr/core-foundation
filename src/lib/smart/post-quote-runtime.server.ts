@@ -218,7 +218,7 @@ export async function activatePostQuote(
     .from("followup_flows")
     .select("id")
     .eq("user_id", userId)
-    .eq("name", POST_QUOTE_FLOW_NAME)
+    .eq("policy_key", POST_QUOTE_POLICY)
     .eq("kind", "smart")
     .eq("is_active", true)
     .limit(1);
@@ -251,6 +251,13 @@ export async function activatePostQuote(
       confidence_min: 0.6,
     });
     flowId = saved.flowId;
+    // A rota é a política persistida, não o nome do fluxo.
+    const { error: tagError } = await db
+      .from("followup_flows")
+      .update({ policy_key: POST_QUOTE_POLICY })
+      .eq("id", flowId)
+      .eq("user_id", userId);
+    if (tagError) throw new Error(tagError.message);
   }
   // O fluxo dedicado é automático; "me mostrar antes" permanece na conversa
   // (force_approval_next) e não deve virar aprovação recorrente de toda mensagem.

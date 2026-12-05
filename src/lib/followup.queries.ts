@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import {
+  getActivationContextFn,
+  listActivatableFlowsFn,
   getFollowupFlow,
   getFollowupSummary,
   getUserSettings,
@@ -21,7 +23,19 @@ export const followupKeys = {
   failed: ["followup", "failed"] as const,
   summary: (key: string) => ["followup", "summary", key] as const,
   settings: ["followup", "settings"] as const,
+  activatable: ["followup", "activatable"] as const,
+  activation: (contactId: string, conversationId: string | null) =>
+    ["followup", "activation", contactId, conversationId ?? "none"] as const,
 };
+
+export const activatableFlowsQuery = () =>
+  queryOptions({ queryKey: followupKeys.activatable, queryFn: () => listActivatableFlowsFn() });
+
+export const activationContextQuery = (contactId: string, conversationId: string | null) =>
+  queryOptions({
+    queryKey: followupKeys.activation(contactId, conversationId),
+    queryFn: () => getActivationContextFn({ data: { contactId, conversationId } }),
+  });
 
 export const flowsQuery = () =>
   queryOptions({ queryKey: followupKeys.flows, queryFn: () => listFollowupFlows() });

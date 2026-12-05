@@ -19,9 +19,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -31,12 +29,10 @@ import { ReadContactDialog } from "@/components/read-contact-dialog";
 import { createContact, updateContact } from "@/lib/crm.functions";
 import { duplicateContactsQuery } from "@/lib/crm.queries";
 import type { Contact } from "@/lib/crm.types";
-import { startFollowupFlow } from "@/lib/followup.functions";
-import { flowsQuery, followupKeys } from "@/lib/followup.queries";
-import { startSmartFlowFn } from "@/lib/smart.functions";
-import { smartFlowsQuery, smartKeys } from "@/lib/smart.queries";
-import { AUTONOMY_LABELS } from "@/lib/smart/types";
-import { POST_QUOTE_FLOW_NAME } from "@/lib/smart/post-quote-cadence";
+import { activateFollowupFn } from "@/lib/followup.functions";
+import { activatableFlowsQuery, followupKeys } from "@/lib/followup.queries";
+import { buildActivationOptions } from "@/lib/followup/activation";
+import { smartKeys } from "@/lib/smart.queries";
 import { formatPhone, isSendablePhone } from "@/lib/domain/phone";
 
 type FormState = {
@@ -89,19 +85,21 @@ export function ContactFormDialog({
   const navigate = useNavigate();
   const create = useServerFn(createContact);
   const update = useServerFn(updateContact);
-  const startFlow = useServerFn(startFollowupFlow);
+  const activateFlow = useServerFn(activateFollowupFn);
   const [form, setForm] = useState<FormState>(toFormState(contact));
   const [reading, setReading] = useState(false);
   const [flowId, setFlowId] = useState<string>(NO_FLOW);
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [lookup, setLookup] = useState({ phone: "", email: "" });
 
-  const flows = useQuery({ ...flowsQuery(), enabled: open && !contact });
-  const activeFlows = (flows.data ?? []).filter((flow) => flow.is_active);
-  const smartFlows = useQuery({ ...smartFlowsQuery(), enabled: open && !contact });
-  const activeSmartFlows = (smartFlows.data ?? []).filter(
-    (flow) => flow.is_active && flow.name !== POST_QUOTE_FLOW_NAME,
-  );
+  const flows = useQuery({ ...activatableFlowsQuery(), enabled: open && !contact });
+  // Cliente novo: sem ciclo vivo. O pós-cotação usa a oportunidade criada no cadastro.
+  const flowOptions = buildActivationOptions({
+    flows: flows.data ?? [],
+    live: null,
+    openOpportunityCount: form.create_opportunity ? 1 : 0,
+  });
+  const selectedFlowOption = flowOptions.find((option) => option.id === flowId) ?? null;
   const phoneUsable = isSendablePhone(form.phone);
 
   useEffect(() => {
@@ -159,35 +157,28 @@ export function ContactFormDialog({
         flowId !== NO_FLOW &&
         isSendablePhone(saved.contact.phone)
       ) {
-        const [kind, id] = flowId.split(":");
         try {
-          if (kind === "smart") {
-            await startSmartFlowFn({
-              data: {
-                flowId: id,
-                contactId: saved.contact.id,
-                conversationId: null,
-                opportunityId: null,
-              },
-            });
-            toast.success("Acompanhamento inteligente iniciado para o novo cliente.");
-          } else {
-            await startFlow({
-              data: {
-                flowId: id,
-                contactId: saved.contact.id,
-                conversationId: null,
-                opportunityId: null,
-                replaceExisting: false,
-              },
-            });
-            toast.success("Follow-up iniciado para o novo cliente.");
-          }
+          // O servidor escolhe o serviço pelo tipo/política do fluxo.
+          const activation = await activateFlow({
+            data: {
+              flowId,
+              contactId: saved.contact.id,
+              conversationId: null,
+              opportunityId: null,
+              replaceClassic: false,
+              contextNote: null,
+            },
+          });
+          toast.success(
+            activation.nextAt
+              ? `Acompanhamento ativado. ${activation.nextLabel}: ${new Date(activation.nextAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`
+              : "Acompanhamento ativado para o novo cliente.",
+          );
         } catch (error) {
           toast.error(
             error instanceof Error
-              ? `Cliente criado, mas o follow-up não iniciou: ${error.message}`
-              : "Cliente criado, mas o follow-up não iniciou.",
+              ? `Cliente criado, mas o acompanhamento não foi ativado: ${error.message}`
+              : "Cliente criado, mas o acompanhamento não foi ativado.",
           );
         }
       }
@@ -402,53 +393,49 @@ export function ContactFormDialog({
               <div className="flex items-center gap-2">
                 <Zap className="size-4 text-primary" />
                 <Label htmlFor="start-flow" className="text-sm font-medium">
-                  Outros fluxos no cadastro
+                  Ativar acompanhamento
                 </Label>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Pós-cotação: salve o cliente e use Ativar pós-cotação na ficha para conferir a
-                oportunidade e o primeiro retorno.
-              </p>
               <Select value={flowId} onValueChange={setFlowId}>
-                <SelectTrigger id="start-flow">
-                  <SelectValue placeholder="Não iniciar agora" />
+                <SelectTrigger id="start-flow" className="min-h-11">
+                  <SelectValue placeholder="Não ativar agora" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_FLOW}>Não iniciar agora</SelectItem>
-                  {activeSmartFlows.length > 0 && (
-                    <SelectGroup>
-                      <SelectLabel>Inteligentes</SelectLabel>
-                      {activeSmartFlows.map((flow) => (
-                        <SelectItem key={flow.id} value={`smart:${flow.id}`}>
-                          {flow.name} · {AUTONOMY_LABELS[flow.config.autonomy]}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )}
-                  {activeFlows.length > 0 && (
-                    <SelectGroup>
-                      <SelectLabel>Clássicos</SelectLabel>
-                      {activeFlows.map((flow) => (
-                        <SelectItem key={flow.id} value={`classic:${flow.id}`}>
-                          {flow.name} · {flow.step_count} etapa(s)
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )}
+                  <SelectItem value={NO_FLOW}>Não ativar agora</SelectItem>
+                  {flowOptions.map((option) => (
+                    <SelectItem key={option.id} value={option.id} disabled={!option.available}>
+                      {option.name} · {option.detail}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-              {activeFlows.length === 0 && activeSmartFlows.length === 0 ? (
+              {flows.isPending ? (
+                <p className="text-xs text-muted-foreground">Carregando fluxos…</p>
+              ) : flows.isError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  Não foi possível carregar os fluxos.{" "}
+                  <button type="button" className="underline" onClick={() => void flows.refetch()}>
+                    Tentar novamente
+                  </button>
+                </p>
+              ) : flowOptions.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   Nenhum fluxo ativo. Ative um fluxo em Follow-ups para usar aqui.
                 </p>
               ) : flowId !== NO_FLOW && !phoneUsable ? (
                 <p className="text-xs text-destructive">
-                  Informe o telefone com DDD para o follow-up poder iniciar.
+                  Informe o telefone com DDD para o acompanhamento poder ser ativado.
+                </p>
+              ) : selectedFlowOption?.blockedReason ? (
+                <p className="text-xs text-destructive">
+                  {selectedFlowOption.route === "post_quote"
+                    ? "O pós-cotação acompanha uma cotação: ligue “Criar oportunidade” acima."
+                    : selectedFlowOption.blockedReason}
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  As mensagens seguem as regras do fluxo (janela de envio, atrasos, aprovação e
-                  parada na resposta do cliente).
+                  A inscrição é registrada ao salvar; o primeiro envio segue as regras do fluxo e o
+                  horário permitido.
                 </p>
               )}
             </div>
@@ -463,7 +450,7 @@ export function ContactFormDialog({
               disabled={
                 mutation.isPending ||
                 (!contact && blockedByDuplicate) ||
-                (flowId !== NO_FLOW && !phoneUsable)
+                (flowId !== NO_FLOW && (!phoneUsable || selectedFlowOption?.available === false))
               }
             >
               {mutation.isPending ? "Salvando…" : "Salvar"}

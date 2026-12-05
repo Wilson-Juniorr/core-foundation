@@ -81,7 +81,7 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-03-09T12:00:00Z"));
   fixture = await testDatabase();
   await fixture.pg.exec(
-    `INSERT INTO contacts(id,user_id,name,is_archived)VALUES('${contact}','${user}','Teste',false); INSERT INTO opportunities(id,user_id,contact_id,status,next_action_description)VALUES('${opp}','${user}','${contact}','open','Tarefa manual'); INSERT INTO followup_flows(id,user_id,kind,is_active,name,window_start,window_end)VALUES('${flow}','${user}','smart',true,'Teste','09:00','19:00'); INSERT INTO smart_flow_configs(flow_id,user_id,autonomy,max_duration_days,min_hours_between_actions,max_actions_per_week,max_pressure,confidence_min,goal,allowed_strategies)VALUES('${flow}','${user}','auto',90,36,2,100,0.6,'Acompanhar', '{CHECK_IN}'); INSERT INTO conversation_control(conversation_id,user_id,owner,next_responsible,context_version)VALUES('${conv}','${user}','ai','customer',1);`,
+    `INSERT INTO contacts(id,user_id,name,is_archived)VALUES('${contact}','${user}','Teste',false); INSERT INTO opportunities(id,user_id,contact_id,status,next_action_description)VALUES('${opp}','${user}','${contact}','open','Tarefa manual'); INSERT INTO followup_flows(id,user_id,kind,policy_key,is_active,name,window_start,window_end)VALUES('${flow}','${user}','smart','post_quote_v1',true,'Teste','09:00','19:00'); INSERT INTO smart_flow_configs(flow_id,user_id,autonomy,max_duration_days,min_hours_between_actions,max_actions_per_week,max_pressure,confidence_min,goal,allowed_strategies)VALUES('${flow}','${user}','auto',90,36,2,100,0.6,'Acompanhar', '{CHECK_IN}'); INSERT INTO conversation_control(conversation_id,user_id,owner,next_responsible,context_version)VALUES('${conv}','${user}','ai','customer',1);`,
   );
   fake.policy = "allowed";
   fake.decision.mockResolvedValue({
@@ -697,10 +697,8 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
   });
 
   it("permite ativar a política de pós-cotação apenas pelo fluxo dedicado", async () => {
-    await fixture.pg.query("UPDATE followup_flows SET name=$1 WHERE id=$2", [
-      POST_QUOTE_FLOW_NAME,
-      flow,
-    ]);
+    // A política vem de policy_key; o nome não decide a rota.
+    await fixture.pg.query("UPDATE followup_flows SET name='Nome qualquer' WHERE id=$1", [flow]);
     await expect(
       startSmartFlow(db(), user, {
         flowId: flow,
@@ -708,7 +706,7 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
         conversationId: conv,
         opportunityId: opp,
       }),
-    ).rejects.toThrow("Use Ativar pós-cotação");
+    ).rejects.toThrow("Este fluxo é de pós-cotação");
     const { runId } = await start();
     expect((await runFor(runId))["policy_key"]).toBe("post_quote_v1");
   });

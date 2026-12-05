@@ -1,0 +1,2 @@
+1440px: jornada OK; chamadas=3; overflow_horizontal=False; erros_pagina=[]
+375px: jornada OK; chamadas=3; overflow_horizontal=False; erros_pagina=[]

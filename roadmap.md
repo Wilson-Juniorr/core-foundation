@@ -108,3 +108,10 @@
 ## Etapa C
 
 - [ ] Áudios da Biblioteca, encerramento em partes, recibos UAZAPI, simulação completa
+
+## Ativação comum (dez/2026)
+
+- [x] "Ativar acompanhamento" para todos os fluxos ativos (etapas fixas, inteligente, pós-cotação), rota por tipo/política, sem gate de recência
+- [x] Ciclo antigo nomeado como conflito, nunca substituído automaticamente; clássico só substitui outro clássico com confirmação
+- [ ] Publicar e conferir no app publicado com um contato controlado pelo usuário
+- [ ] Decidir com o usuário o destino dos 15 Smart antigos vivos (4 ativos, 11 pausados): hoje bloqueiam nova ativação nessas conversas até serem encerrados

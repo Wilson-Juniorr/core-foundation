@@ -1274,6 +1274,7 @@ export type Database = {
           is_active: boolean
           kind: string
           name: string
+          policy_key: string | null
           stop_on_reply: boolean
           updated_at: string
           user_id: string
@@ -1288,6 +1289,7 @@ export type Database = {
           is_active?: boolean
           kind?: string
           name: string
+          policy_key?: string | null
           stop_on_reply?: boolean
           updated_at?: string
           user_id: string
@@ -1301,6 +1303,7 @@ export type Database = {
           is_active?: boolean
           kind?: string
           name?: string
+          policy_key?: string | null
           stop_on_reply?: boolean
           updated_at?: string
           user_id?: string
