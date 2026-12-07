@@ -13,8 +13,9 @@ export async function loadPostQuoteActivationPlan(
   conversationId: string,
   activatedAt = new Date(),
   flowId?: string,
+  ignoreCommitmentIds: readonly string[] = [],
 ): Promise<PostQuoteActivationPlan> {
-  const [settingsResult, controlResult, commitments, lastInboundResult] = await Promise.all([
+  const [settingsResult, controlResult, allCommitments, lastInboundResult] = await Promise.all([
     db
       .from("user_settings")
       .select("timezone,send_window_start,send_window_end")
@@ -36,6 +37,7 @@ export async function loadPostQuoteActivationPlan(
       .limit(1)
       .maybeSingle(),
   ]);
+  const commitments = allCommitments.filter((item) => !ignoreCommitmentIds.includes(item.id));
   if (settingsResult.error) throw new Error(settingsResult.error.message);
   if (controlResult.error) throw new Error(controlResult.error.message);
   if (lastInboundResult.error) throw new Error(lastInboundResult.error.message);

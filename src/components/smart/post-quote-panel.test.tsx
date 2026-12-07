@@ -13,6 +13,7 @@ vi.mock("@/lib/post-quote.functions", () => ({
   controlPostQuoteFn: vi.fn(),
   postQuoteViewFn: vi.fn(),
   resolvePostQuoteFn: vi.fn(),
+  reviewCustomerWaitFn: vi.fn(),
 }));
 
 const openA = { id: "a", title: "Cotação A", status: "open" };

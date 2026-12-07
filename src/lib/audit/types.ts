@@ -8,6 +8,7 @@ export type AuditAction =
   | "settings_updated"
   | "post_quote_uncertain_resolved"
   | "post_quote_date_reviewed"
+  | "post_quote_wait_reviewed"
   | "automation_policy_updated"
   | "notification_settings_updated"
   | "profile_updated"
@@ -47,6 +48,8 @@ export type AuditAction =
   | "smart_action_stale"
   | "smart_human_intervention"
   | "smart_commitment_created"
+  | "smart_vague_wait_released"
+  | "post_quote_policy_adopted"
   | "smart_commitment_fulfilled"
   | "smart_low_confidence_handoff"
   | "smart_audio_context_unknown"
@@ -117,6 +120,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   smart_action_stale: "Ação desatualizada pelo contexto",
   smart_human_intervention: "Intervenção humana detectada",
   smart_commitment_created: "Compromisso registrado",
+  smart_vague_wait_released: "Espera vaga encerrada",
+  post_quote_policy_adopted: "Passou ao ritmo do pós-cotação",
   smart_commitment_fulfilled: "Compromisso cumprido",
   smart_low_confidence_handoff: "Entregue a você por baixa confiança",
   smart_audio_context_unknown: "Áudio sem transcrição",

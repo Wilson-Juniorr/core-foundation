@@ -93,8 +93,18 @@ export const postQuoteViewFn = createServerFn({ method: "GET" })
         }
       }
     }
+    let waitSource: import("./smart/post-quote-adoption.server").CustomerWaitSource | null = null;
+    if (run && live) {
+      const { loadCustomerWaitSource } = await import("./smart/post-quote-adoption.server");
+      waitSource = await loadCustomerWaitSource(
+        context.supabase,
+        context.userId,
+        run.conversation_id,
+      );
+    }
     return {
       run,
+      waitSource,
       action: actions?.[0] ?? null,
       reviews: reviews ?? [],
       activationPlan,
@@ -184,4 +194,63 @@ export const resolvePostQuoteFn = createServerFn({ method: "POST" })
       await runtime.resolveDateReview(supabaseAdmin, context.userId, data);
     }
     return { ok: true };
+  });
+
+/** Conferência dos acompanhamentos que ainda rodam no agente antigo (somente leitura). */
+export const listLegacyAdoptionFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { listLegacyAdoptionCandidates } = await import("./smart/post-quote-adoption.server");
+    const [candidates, stages] = await Promise.all([
+      listLegacyAdoptionCandidates(supabaseAdmin, context.userId),
+      context.supabase
+        .from("pipeline_stages")
+        .select("id, name")
+        .eq("user_id", context.userId)
+        .eq("is_active", true)
+        .order("position", { ascending: true }),
+    ]);
+    if (stages.error) throw new Error(stages.error.message);
+    return { candidates, stages: stages.data ?? [] };
+  });
+
+/** Troca um ciclo confirmado para o ritmo do pós-cotação. Nunca envia. */
+export const adoptLegacyRunFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      runId: z.string().uuid(),
+      opportunityId: z.string().uuid().nullable(),
+      stageId: z.string().uuid().nullable(),
+    }).parse,
+  )
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { adoptLegacyRunToPostQuote } = await import("./smart/post-quote-adoption.server");
+    try {
+      const result = await adoptLegacyRunToPostQuote(supabaseAdmin, context.userId, data);
+      return { ok: true as const, ...result };
+    } catch (error) {
+      return {
+        ok: false as const,
+        error:
+          error instanceof Error ? error.message : "Não foi possível trocar. Nada foi alterado.",
+      };
+    }
+  });
+
+/** O consultor confere se uma espera lida na conversa era mesmo um pedido de retorno. */
+export const reviewCustomerWaitFn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z.object({
+      commitmentId: z.string().uuid(),
+      verdict: z.enum(["correct", "not_a_request"]),
+    }).parse,
+  )
+  .handler(async ({ context, data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { reviewCustomerWait } = await import("./smart/post-quote-adoption.server");
+    return reviewCustomerWait(supabaseAdmin, context.userId, data);
   });

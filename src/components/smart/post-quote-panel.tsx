@@ -31,6 +31,7 @@ import {
   controlPostQuoteFn,
   postQuoteViewFn,
   resolvePostQuoteFn,
+  reviewCustomerWaitFn,
 } from "@/lib/post-quote.functions";
 // Times are labelled "São Paulo", so render them in that zone regardless of the device.
 const spFormat = new Intl.DateTimeFormat("pt-BR", {
@@ -59,7 +60,8 @@ export function PostQuotePanel({
   const view = useServerFn(postQuoteViewFn),
     activate = useServerFn(activatePostQuoteFn),
     control = useServerFn(controlPostQuoteFn),
-    resolve = useServerFn(resolvePostQuoteFn);
+    resolve = useServerFn(resolvePostQuoteFn),
+    reviewWaitCall = useServerFn(reviewCustomerWaitFn);
   const [evidence, setEvidence] = useState("");
   const query = useQuery({
     queryKey: ["post-quote", contactId],
@@ -153,6 +155,22 @@ export function PostQuotePanel({
     },
     onError: (e) => toast.error(e.message),
   });
+  const reviewWait = useMutation({
+    mutationFn: (data: { commitmentId: string; verdict: "correct" | "not_a_request" }) =>
+      reviewWaitCall({ data }),
+    onSuccess: (result, input) => {
+      invalidate();
+      toast.success(
+        input.verdict === "correct"
+          ? "Espera confirmada."
+          : result.nextAt
+            ? "Espera descartada. O cliente voltou ao ritmo normal; nada foi enviado."
+            : "Espera descartada. Nada foi enviado.",
+      );
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const waitSource = query.data?.waitSource ?? null;
   const reviews = query.data?.reviews ?? [];
   const live = run && ["active", "paused"].includes(run.status);
   const needsRecovery =
@@ -431,6 +449,49 @@ export function PostQuotePanel({
           )}
         </div>
       )}
+      {live && waitSource ? (
+        <div className="space-y-2 border-l-2 pl-3 text-sm">
+          <p className="font-medium">
+            Aguardando até {formatDateTime(waitSource.until)} por algo que o cliente disse
+          </p>
+          <p className="text-muted-foreground">
+            {waitSource.excerpt
+              ? `“${waitSource.excerpt}”${waitSource.saidAt ? ` · ${formatDateTime(waitSource.saidAt)}` : ""}`
+              : waitSource.description}
+          </p>
+          {waitSource.confirmed ? (
+            <p className="text-xs text-muted-foreground">Leitura confirmada por você.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-11"
+                disabled={reviewWait.isPending}
+                onClick={() =>
+                  reviewWait.mutate({ commitmentId: waitSource.commitmentId, verdict: "correct" })
+                }
+              >
+                Está certo
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-11"
+                disabled={reviewWait.isPending}
+                onClick={() =>
+                  reviewWait.mutate({
+                    commitmentId: waitSource.commitmentId,
+                    verdict: "not_a_request",
+                  })
+                }
+              >
+                Não foi isso
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
       {reviews.map((r) => (
         <div
           key={r.id}

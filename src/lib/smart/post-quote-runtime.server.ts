@@ -221,6 +221,8 @@ export async function activatePostQuote(
     .eq("policy_key", POST_QUOTE_POLICY)
     .eq("kind", "smart")
     .eq("is_active", true)
+    // Vários fluxos marcados: o mais novo é o dedicado (só texto, ritmo próprio).
+    .order("created_at", { ascending: false })
     .limit(1);
   let flowId = flows?.[0]?.id;
   if (!flowId) {

@@ -105,6 +105,52 @@ const PART_OF_DAY: Array<{ re: RegExp; hour: number; label: string }> = [
   { re: /\b(de|à|a)\s+noite\b/i, hour: 19, label: "à noite" },
 ];
 
+/** Pedido vago de retorno espera no máximo isto; depois o consultor confirma. */
+export const VAGUE_WINDOW_MAX_DAYS = 14;
+
+/** Expressões vagas (texto já sem acentos e em minúsculas). */
+const VAGUE_WINDOWS: Array<{ re: RegExp; days: number; label: string }> = [
+  { re: /\bsemana\s+que\s+vem\b|\bproxima\s+semana\b/, days: 7, label: "semana que vem" },
+  { re: /\bmes\s+que\s+vem\b|\bproximo\s+mes\b/, days: 30, label: "mês que vem" },
+  { re: /\bfinal\s+do\s+mes\b/, days: 15, label: "final do mês" },
+  { re: /\bdepois\s+das?\s+ferias\b/, days: 30, label: "depois das férias" },
+  { re: /\bmais\s+p(a)?ra\s+frente\b/, days: 21, label: "mais para frente" },
+];
+
+/** Pistas de que a frase fala do próprio contato/decisão, não de outro assunto. */
+const RETURN_REQUEST_CUE =
+  /\b(me\s+(chama|liga|procura|manda|avisa|retorna|cobra|lembra)|te\s+(chamo|ligo|procuro|aviso|falo|retorno|respondo|dou\s+(um\s+)?retorno)|a\s+gente\s+(se\s+fala|conversa|ve\s+isso|retoma)|nos\s+falamos|(nos\s+)?falamos|conversamos|retom(amos|ar|o|a)|volt(o|amos|a)\s+a\s+(falar|conversar)|vejo\s+isso|vou\s+ver\s+isso|vemos\s+isso|deix(a|ar|o|emos)\s+p(a)?ra|fica\s+p(a)?ra|decid(o|imos|ir)|fech(o|amos|ar)|resolv(o|emos|er)|pens(o|ar)\s+nisso|pode\s+me\s+(chamar|procurar|ligar)|so\s+(consigo|posso|vou\s+conseguir))\b/;
+
+/**
+ * Uma expressão vaga só adia o acompanhamento quando é um pedido de retorno:
+ * vem com uma pista na mesma frase, ou é a resposta inteira ("semana que vem").
+ */
+export function isVagueReturnRequest(lower: string, vague: RegExp): boolean {
+  const sentences = lower.split(/[.!?;\n]+/).map((part) => part.trim());
+  const sentence = sentences.find((part) => vague.test(part));
+  if (!sentence) return false;
+  if (RETURN_REQUEST_CUE.test(sentence)) return true;
+  const extra = sentence
+    .replace(vague, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 0);
+  return extra.length <= 2;
+}
+
+/**
+ * Releitura de uma espera vaga já registrada: continua valendo só se a mensagem de
+ * origem for um pedido de retorno. Sem a mensagem, nada se conclui (mantém).
+ */
+export function vagueWindowStillHolds(text: string | null): boolean {
+  if (!text) return true;
+  const lower = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const match = VAGUE_WINDOWS.find((item) => item.re.test(lower));
+  return match ? isVagueReturnRequest(lower, match.re) : false;
+}
+
 function hashKey(input: string): string {
   let hash = 0;
   for (let i = 0; i < input.length; i += 1) hash = (hash * 31 + input.charCodeAt(i)) | 0;
@@ -312,22 +358,22 @@ export function extractCommitments(input: {
     });
   }
 
-  /* 5. Janelas vagas — nunca viram horário exato. */
-  const vague: Array<{ re: RegExp; days: number; label: string }> = [
-    { re: /\bsemana\s+que\s+vem|pr(ó|o)xima\s+semana\b/i, days: 7, label: "semana que vem" },
-    { re: /\bm(ê|e)s\s+que\s+vem|pr(ó|o)ximo\s+m(ê|e)s\b/i, days: 30, label: "mês que vem" },
-    { re: /\bfinal\s+do\s+m(ê|e)s\b/i, days: 15, label: "final do mês" },
-    { re: /\bdepois\s+das?\s+f(é|e)rias\b/i, days: 30, label: "depois das férias" },
-    { re: /\bmais\s+para\s+frente|mais\s+pra\s+frente\b/i, days: 21, label: "mais para frente" },
-  ];
-  for (const item of vague) {
+  /* 5. Janelas vagas — nunca viram horário exato e só valem como pedido de retorno. */
+  for (const item of VAGUE_WINDOWS) {
     if (!item.re.test(lower)) continue;
+    // "mais pra frente quero incluir meus filhos" é contexto, não pedido de espera.
+    if (!isVagueReturnRequest(lower, item.re)) break;
     push({
       commitment_type: "vague_window",
       responsible: baseResponsible,
       description: `Cliente pediu para retomar ${item.label}`,
       due_at: null,
-      due_window_end: atLocalHour(now, item.days, 10, timezone).toISOString(),
+      due_window_end: atLocalHour(
+        now,
+        Math.min(item.days, VAGUE_WINDOW_MAX_DAYS),
+        10,
+        timezone,
+      ).toISOString(),
       is_ambiguous: true,
       confidence: 0.55,
     });

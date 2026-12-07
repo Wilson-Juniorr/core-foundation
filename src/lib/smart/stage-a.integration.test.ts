@@ -844,6 +844,35 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     },
   );
 
+  it("ciclo antigo trocado na conferência segue o motor real: espera a data e prepara o contato seguinte", async () => {
+    const { adoptLegacyRunToPostQuote } = await import("./post-quote-adoption.server");
+    const { runId } = await start();
+    // Vira um ciclo do agente antigo com um contato já entregue.
+    await fixture.pg.query(
+      "UPDATE followup_runs SET policy_key=NULL,contacts_done=0,next_contact_at=NULL,next_contact_reason=NULL,smart_state='waiting_customer',updated_at='2026-03-09T12:00:00.000Z' WHERE id=$1",
+      [runId],
+    );
+    await fixture.pg.query(
+      "INSERT INTO scheduled_actions(user_id,flow_run_id,conversation_id,status,send_state,executed_at) VALUES($1,$2,$3,'sent','accepted','2026-03-09T11:00:00Z')",
+      [user, runId, conv],
+    );
+    const adopted = await adoptLegacyRunToPostQuote(
+      db(),
+      user,
+      { runId, opportunityId: opp, stageId: null },
+      { minStarted: new Date("2026-03-01T00:00:00Z") },
+    );
+    expect(adopted.contactsDone).toBe(1);
+    expect(adopted.nextAt).toBe("2026-03-12T18:00:00.000Z"); // +3 dias, 15h
+    expect(await evaluateSmartRun(db(), runId)).toBe("waiting_cadence");
+    expect(fake.send).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date("2026-03-12T18:00:00Z"));
+    expect(await evaluateSmartRun(db(), runId)).toBe("scheduled");
+    const action = await actionFor(runId);
+    expect(action["logical_contact"]).toBe(2);
+    expect((await runFor(runId))["contacts_done"]).toBe(1);
+  });
+
   it.each(["failed", "cancelled", "stale", "sent"])(
     "adoção não toca tentativa incerta fora dos status pendentes: %s",
     async (status) => {

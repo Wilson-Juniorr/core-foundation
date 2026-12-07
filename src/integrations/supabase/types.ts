@@ -2499,6 +2499,25 @@ export type Database = {
         }
         Returns: boolean
       }
+      adopt_legacy_post_quote_run: {
+        Args: {
+          p_expected_done: number
+          p_expected_updated_at: string
+          p_min_started: string
+          p_next: string
+          p_now: string
+          p_opportunity: string
+          p_reason: string
+          p_responsible: string
+          p_run: string
+          p_smart_state: string
+          p_stage: string
+          p_status: string
+          p_title: string
+          p_user: string
+        }
+        Returns: Json
+      }
       analytics_flows: { Args: { _from: string; _to: string }; Returns: Json }
       analytics_funnel: { Args: { _from: string; _to: string }; Returns: Json }
       analytics_health: { Args: Record<PropertyKey, never>; Returns: Json }

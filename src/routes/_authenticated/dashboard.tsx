@@ -2,6 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { DailyQueueLists } from "@/components/daily-queues";
+import { LegacyAdoptionReview } from "@/components/smart/legacy-adoption-review";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { attentionQuery } from "@/lib/attention.queries";
@@ -61,6 +62,7 @@ function DashboardPage() {
       }).format(new Date())} · horários em São Paulo`}
     >
       <div className="mx-auto max-w-6xl">
+        <LegacyAdoptionReview />
         {failed ? (
           <ErrorState
             title="A fila não pôde ser confirmada"

@@ -1,3 +1,16 @@
+# Pós-cotação funcionando como foi desenhado — plano aprovado em 07/12
+
+- [x] Leitura de datas: expressão vaga só adia com pedido de retorno na mesma frase (ou como resposta inteira); teto de 14 dias; regressão com a frase real "mais pra frente quero colocar meus filhos"
+- [x] Um só pós-cotação: fluxo antigo de setembro marcado por id com a política; lista de ativação mostra um por política; ativações novas usam o fluxo dedicado (só texto)
+- [x] Troca conferida dos ciclos de dezembro: função transacional (trava ciclo + ações, CAS, contagem real, recusa envio incerto/opt-out/pausa manual/anteriores a dezembro), conferência em Hoje, nada enviado
+- [x] Releitura limitada das esperas vagas antigas no tick: encerra as que não eram pedido e devolve à análise só o ciclo preso nelas
+- [x] Origem do adiamento na ficha: frase do cliente + "Está certo" / "Não foi isso" (volta ao ritmo, descarta rascunho da data antiga, sem envio)
+- [x] Verificação: tipos OK, lint, testes (ver docs/verification/post-quote-rhythm-review.md), fixtures 1440/375px da conferência
+- [ ] Rede de segurança diária, parte restante: ciclo ativo sem próxima data, data além do ritmo sem pedido exato e parado há 2 dias úteis ainda não entram em "Precisa de você" (hoje só "ainda no agente antigo")
+- [ ] Mesma pista de pedido de retorno para dia da semana/"amanhã"/"dia N" citados fora de um pedido (hoje continuam virando data, como desenhado antes) — decidir com o consultor
+- [ ] Jobs agendados continuam chamando a prévia (confirmado nos logs: host -dev a cada minuto); não gerenciados, sem conversão no lugar. O agente roda a última versão salva, não a publicada
+- [ ] Publicar após revisão: o site publicado está em 0b2727a (05/12) e ainda ativa pelo caminho antigo
+
 # Descoberta do pós-cotação — correção pontual
 
 - [x] Destacar ativação dedicada e mover clássico/inteligente/agendamento para Outros fluxos, sem mutação na navegação

@@ -51,6 +51,16 @@ export const Route = createFileRoute("/api/public/hooks/followup-tick")({
             },
           ],
           [
+            "vague_waits",
+            async () => {
+              // Esperas vagas que não eram pedido de retorno deixam de segurar a agenda.
+              const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+              const { releaseStaleVagueWaits } =
+                await import("@/lib/smart/post-quote-adoption.server");
+              return releaseStaleVagueWaits(supabaseAdmin, 5);
+            },
+          ],
+          [
             "dispatch",
             async () => {
               if (!recoveryHealthy) return { skipped: true, reason: "recovery_failed" };

@@ -65,6 +65,22 @@ export function activationRoute(flow: {
   return null;
 }
 
+/**
+ * Fluxos com a mesma política são o mesmo acompanhamento para quem ativa: fica só
+ * o mais novo (o dedicado), para ninguém escolher um duplicado por engano.
+ */
+export function onePerPolicy<T extends { policy_key: string | null; created_at: string }>(
+  flows: T[],
+): T[] {
+  const newest = new Map<string, T>();
+  for (const flow of flows) {
+    if (flow.policy_key === null) continue;
+    const current = newest.get(flow.policy_key);
+    if (!current || flow.created_at > current.created_at) newest.set(flow.policy_key, flow);
+  }
+  return flows.filter((flow) => flow.policy_key === null || newest.get(flow.policy_key) === flow);
+}
+
 const STATUS_WORDS: Record<string, string> = { active: "em andamento", paused: "pausado" };
 
 export function liveRunLabel(run: Pick<LiveRunSummary, "flow_name" | "status">): string {
@@ -79,7 +95,7 @@ export function liveRunConflictMessage(
   return (
     `Já existe ${liveRunLabel(run)} nesta conversa. ` +
     (legacySmart
-      ? "É um acompanhamento inteligente antigo; ele não é convertido nem cancelado automaticamente. "
+      ? "É um acompanhamento do agente antigo; para trazê-lo ao ritmo do pós-cotação, use “Conferir acompanhamentos antigos” em Hoje. "
       : "") +
     "Para ativar outro, encerre o atual em Acompanhamento. Nada foi alterado."
   );

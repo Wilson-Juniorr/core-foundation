@@ -1,0 +1,2 @@
+1440px OK: aviso, conferência, etapa obrigatória, troca em lote (3 chamadas, 1 recusa visível), escolha de cotação, bloqueio preservado; sem overflow/erros
+375px OK: aviso, conferência, etapa obrigatória, troca em lote (3 chamadas, 1 recusa visível), escolha de cotação, bloqueio preservado; sem overflow/erros

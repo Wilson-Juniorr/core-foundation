@@ -5,6 +5,7 @@ import { isSendablePhone } from "@/lib/domain/phone";
 import {
   activationRoute,
   buildActivationOptions,
+  onePerPolicy,
   type ActivatableFlow,
   type ActivationOption,
   type ActivationRoute,
@@ -47,12 +48,14 @@ const PENDING = ["scheduled", "needs_approval", "blocked", "stale", "processing"
 export async function listActivatableFlows(db: Db, userId: string): Promise<ActivatableFlow[]> {
   const { data, error } = await db
     .from("followup_flows")
-    .select("id, name, description, kind, policy_key, is_active, followup_flow_steps(id)")
+    .select(
+      "id, name, description, kind, policy_key, is_active, created_at, followup_flow_steps(id)",
+    )
     .eq("user_id", userId)
     .eq("is_active", true)
     .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => ({
+  return onePerPolicy(data ?? []).map((row) => ({
     id: row.id,
     name: row.name,
     description: row.description,

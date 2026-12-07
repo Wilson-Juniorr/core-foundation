@@ -101,4 +101,34 @@ describe("post-quote date rules", () => {
     expect(read("me chama sexta à tarde")[0]?.due_at).toBe("2026-03-13T18:00:00.000Z");
     expect(read("me chama amanhã de manhã")[0]?.due_at).toBe("2026-03-13T12:00:00.000Z");
   });
+
+  describe("vague windows only postpone on a real return request", () => {
+    const vague = (text: string) =>
+      read(text).filter((i) => i.description.startsWith("Cliente pediu para retomar"));
+    it("ignores 'mais pra frente' about another subject (real regression)", () => {
+      expect(
+        read("Não pode ser tão caro , pq mais pra frente quero colocar meus filhos"),
+      ).toHaveLength(0);
+    });
+    it("ignores vague phrases that are only conversation context", () => {
+      expect(vague("mês que vem meu filho faz aniversário")).toHaveLength(0);
+      expect(vague("depois das férias as crianças voltam pra escola")).toHaveLength(0);
+      expect(vague("semana que vem eu viajo a trabalho")).toHaveLength(0);
+    });
+    it("keeps a real request and never waits more than 14 days", () => {
+      const [later] = vague("me chama mais pra frente");
+      expect(later?.due_window_end).toBe("2026-03-26T13:00:00.000Z");
+      const [month] = vague("vamos deixar pra mês que vem");
+      expect(month?.due_window_end).toBe("2026-03-26T13:00:00.000Z");
+      const [week] = vague("a gente se fala semana que vem");
+      expect(week?.due_window_end).toBe("2026-03-19T13:00:00.000Z");
+    });
+    it("accepts the phrase alone as an answer", () => {
+      expect(vague("Semana que vem")).toHaveLength(1);
+      expect(vague("só mês que vem")).toHaveLength(1);
+    });
+    it("needs the cue in the same sentence", () => {
+      expect(vague("Me chama. Mais pra frente quero colocar meus filhos no plano")).toHaveLength(0);
+    });
+  });
 });

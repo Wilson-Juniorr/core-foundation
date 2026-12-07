@@ -68,6 +68,7 @@ export async function testDatabase() {
   await pg.exec(readFileSync("drizzle/migrations/0007_post_quote_history_context.sql", "utf8"));
   await pg.exec("ALTER TABLE scheduled_actions DROP COLUMN dispatch_approved_at");
   await pg.exec(readFileSync("drizzle/migrations/0009_automation_dispatch_guard.sql", "utf8"));
+  await pg.exec(readFileSync("drizzle/migrations/0013_post_quote_legacy_adoption.sql", "utf8"));
   await pg.exec(
     "CREATE UNIQUE INDEX test_pending ON scheduled_actions(flow_run_id,logical_contact) WHERE logical_contact IS NOT NULL AND status IN ('scheduled','processing','needs_approval','blocked');",
   );
