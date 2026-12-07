@@ -1,0 +1,79 @@
+Verificação final — 07/12/2026 UTC
+
+Comando: bunx vitest run --maxWorkers=1 --hookTimeout=30000
+ ✓ src/lib/smart/post-quote-history.test.ts (4 tests) 20ms
+ ✓ src/lib/smart/post-quote-cadence.test.ts (9 tests) 11ms
+ ✓ src/lib/smart/quality.test.ts (4 tests) 9ms
+ ✓ src/lib/smart/customer-burst.test.ts (6 tests) 9ms
+stderr | src/lib/followup/tick.test.ts > agendador de follow-up > uma falha não impede recuperação, avaliação ou retomada das outras etapas
+dispatch_failed Error: falha
+    at /dev-server/src/lib/followup/tick.test.ts:12:17
+    at runTickStages (/dev-server/src/lib/followup/tick.ts:9:29)
+    at /dev-server/src/lib/followup/tick.test.ts:7:26
+    at file:///dev-server/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11
+    at file:///dev-server/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26
+    at file:///dev-server/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///dev-server/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)
+    at runTest (file:///dev-server/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+ ✓ src/lib/followup/tick.test.ts (2 tests) 10ms
+ ✓ src/lib/crm/ocr-parse.test.ts (3 tests) 7ms
+ ✓ src/lib/followup/activation.test.ts (7 tests) 6ms
+ ✓ src/lib/automation/touches.test.ts (5 tests) 3ms
+ ✓ src/lib/smart/post-quote-view.test.ts (5 tests) 5ms
+ ✓ src/lib/smart/post-quote-opportunity.test.ts (6 tests) 4ms
+ ✓ src/lib/whatsapp/connection-state.test.ts (5 tests) 3ms
+ ✓ src/lib/domain/contact-search.test.ts (7 tests) 3ms
+ ✓ src/lib/whatsapp/message-context.test.ts (4 tests) 4ms
+ ✓ src/lib/ai/deal-sheet.test.ts (4 tests) 4ms
+ ✓ src/lib/smart/pre-send.test.ts (4 tests) 3ms
+
+ Test Files  30 passed (30)
+      Tests  450 passed (450)
+   Start at  23:44:02
+   Duration  179.81s (transform 930ms, setup 0ms, collect 3.26s, tests 166.65s, environment 6ms, prepare 2.18s)
+
+
+Lint global
+$ eslint .
+
+/dev-server/src/components/ui/badge.tsx
+  32:17  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/ui/button.tsx
+  49:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/ui/form.tsx
+  163:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/ui/navigation-menu.tsx
+  111:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/ui/sidebar.tsx
+  743:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/ui/toggle.tsx
+  42:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/dev-server/src/components/whatsapp/conversation-list.tsx
+  10:17  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+✖ 7 problems (0 errors, 7 warnings)
+
+
+
+Harness
+=== build 2026-12-07T23:43:22Z ===
+build OK
+
+=== build 2026-12-07T23:43:37Z ===
+build OK
+
+=== build 2026-12-07T23:43:48Z ===
+build OK
+
+Tipos: nenhum resultado separado de checagem de tipos foi obtido nesta rodada; não inferir aprovação de tipos a partir de Vite. Build verificado pelo harness; não houve build manual.
+
+O stack dispatch_failed vem do teste sintético de isolamento de falha do tick: é esperado, não um envio real.

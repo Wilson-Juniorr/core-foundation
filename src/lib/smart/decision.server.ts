@@ -1,4 +1,5 @@
 import { commercialPostQuoteDecision, commercialSituation } from "./post-quote-commercial";
+import { customerBurstText, customerOwedReply } from "./handoff";
 /**
  * Smart Flow — decisão de acompanhamento.
  *
@@ -35,6 +36,8 @@ export interface SmartDecisionInput {
   /** Ficha viva do pós-cotação (etapa, decisor, plano, temperatura). */
   dealSheet?: string[];
   pendingCommitments: { responsible: string; description: string; due_at: string | null }[];
+  /** A análise já esperou o limite além da data desenhada (pós-cotação). */
+  postQuoteWaitExhausted?: boolean;
   recentStrategies: { strategy: string; used_at: string; got_reply: boolean }[];
   /** Fase do acompanhamento pós-cotação, quando aplicável. */
   phase?: "recovery" | "decline" | "reactivation" | null;
@@ -199,6 +202,16 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
     ...commercialPostQuoteDecision(input, allowed),
     model: "post-quote-standard",
   });
+  const latestMessages = input.recentMessages.slice().sort((a, b) => b.at.localeCompare(a.at));
+  const awaitingReply =
+    latestMessages[0]?.direction === "inbound" &&
+    customerOwedReply(
+      customerBurstText(
+        latestMessages.map((m) => ({ direction: m.direction, text_content: m.text })),
+      ),
+    );
+  const neutralFallbackAllowed =
+    !input.consultantNotes?.length && !input.pendingCommitments.length && !awaitingReply;
   if (input.postQuoteContact) {
     const fact = commercialSituation(input);
     if (fact.hold && fact.situation !== "callback")
@@ -252,6 +265,23 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
       strategy = null;
     }
 
+    if (input.postQuoteContact && action === "wait" && input.postQuoteWaitExhausted) {
+      // A espera já passou do limite além da data desenhada: segue o contato seguro
+      // (que ainda entrega ao consultor qualquer situação de preço, técnica ou fechamento).
+      if (neutralFallbackAllowed) return commercialPostQuoteDecision(input, allowed);
+      return {
+        action: "handoff",
+        strategy: null,
+        reason:
+          "A data prevista passou; revise a resposta, o compromisso ou a instrução pendente antes de continuar.",
+        confidence,
+        waitHours: 0,
+        nextResponsible: "human",
+        message: null,
+        model: SMART_DECISION_MODEL,
+        promptVersion: SMART_DECISION_PROMPT_VERSION,
+      };
+    }
     if (input.postQuoteContact && (action === "send" || action === "complete")) {
       // The existing AI chooses timing/action; safe factual pitches constrain commercial copy.
       // The executor still applies its quality gate, context CAS and approval policy.
@@ -274,21 +304,12 @@ export async function decideNextStep(db: Admin, input: SmartDecisionInput): Prom
     };
   } catch (error) {
     void db;
-    // Sem resposta do cliente nem instrução/compromisso a interpretar, a cadência
-    // pode continuar com texto aprovado no código mesmo se o serviço de IA cair.
-    if (
-      input.postQuoteContact &&
-      !input.recentMessages.some(
-        (m) =>
-          m.direction === "inbound" &&
-          !/^(obrigad[oa]|ok|certo|valeu|bom dia|boa tarde|boa noite)[!.\s]*$/i.test(
-            m.text?.trim() ?? "",
-          ),
-      ) &&
-      !input.pendingCommitments.length &&
-      !input.consultantNotes?.length
-    )
-      return standard();
+    // Serviço de IA fora do ar: a cadência continua com texto aprovado no código
+    // quando a evidência não pede o consultor e o cliente não espera resposta.
+    if (input.postQuoteContact && neutralFallbackAllowed) {
+      const fact = commercialSituation(input);
+      if (!fact.hold) return standard();
+    }
     return {
       action: "handoff",
       strategy: null,

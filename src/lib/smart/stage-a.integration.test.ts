@@ -1594,6 +1594,24 @@ describe("Stage A closing round (isolated, fake clock + provider)", () => {
     },
   );
 
+  it("return plan preserves the post-quote date even when AI proposes two extra business days", async () => {
+    const { runId } = await start({ history: false });
+    await fixture.pg.query("UPDATE followup_runs SET smart_state='human_active' WHERE id=$1", [
+      runId,
+    ]);
+    await patchControl(db(), conv, {
+      owner: "human",
+      handoff_kind: "manual",
+      last_human_message_at: "2026-03-09T11:00:00Z",
+    });
+    const control = await loadControl(db(), conv);
+    if (!control) throw new Error("Missing control");
+    await computeReturnPlan(db(), control);
+    expect((await loadControl(db(), conv))?.return_at).toBe("2026-03-10T13:00:00.000Z");
+    expect((await runFor(runId))["contacts_done"]).toBe(0);
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
   it("real commercial decision and quality prepare one neutral logical contact in the existing engine", async () => {
     await fixture.pg.query(
       "UPDATE smart_flow_configs SET allowed_strategies=ARRAY['LIGHT_FOLLOWUP','SOFT_CLOSE'] WHERE flow_id=$1",

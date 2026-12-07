@@ -212,15 +212,28 @@ export function extractCommitments(input: {
     )
       return review("data inexistente no calendário");
   }
-  const dayOfMonth = fullDate ?? /\bdia\s+(\d+)\b/i.exec(lower);
+  // Data completa que já passou (nascimento, vigência antiga, "te mandei 03/12")
+  // é informação da conversa, nunca um combinado de retorno. Sem ano, "05/01"
+  // dito em dezembro é o próximo janeiro (até seis meses à frente).
+  const fullDateYear = (() => {
+    if (!fullDate) return null;
+    const parts = zonedParts(now, timezone);
+    const today = Date.UTC(parts.year, parts.month - 1, parts.day);
+    const at = (year: number) => Date.UTC(year, Number(fullDate[2]) - 1, Number(fullDate[1]));
+    if (fullDate[3]) return at(Number(fullDate[3])) < today ? null : Number(fullDate[3]);
+    if (at(parts.year) >= today) return parts.year;
+    return at(parts.year + 1) - today <= 183 * 86_400_000 ? parts.year + 1 : null;
+  })();
+  const usableFullDate = fullDateYear === null ? null : fullDate;
+  const dayOfMonth = fullDate ? usableFullDate : /\bdia\s+(\d+)\b/i.exec(lower);
   const statedWeekday = WEEKDAYS.find((weekday) => weekday.re.test(lower));
   let calendarReference: Date | null = null;
   if (dayOfMonth) {
     const day = Number(dayOfMonth[1]);
     if (day < 1 || day > 31) return review("dia do mês inexistente");
     const parts = zonedParts(now, timezone);
-    let month = fullDate ? Number(fullDate[2]) : parts.month;
-    let year = fullDate ? Number(fullDate[3] ?? parts.year) : parts.year;
+    let month = usableFullDate ? Number(usableFullDate[2]) : parts.month;
+    let year = usableFullDate ? (fullDateYear ?? parts.year) : parts.year;
     const validDay = () => {
       const check = new Date(Date.UTC(year, month - 1, day));
       return (
@@ -231,7 +244,7 @@ export function extractCommitments(input: {
     };
     if (!validDay()) return review("dia inexistente neste mês");
     calendarReference = zonedInstant({ year, month, day, hour: statedHour, minute }, timezone);
-    if (!fullDate && calendarReference.getTime() < now.getTime()) {
+    if (!usableFullDate && calendarReference.getTime() < now.getTime()) {
       year += month === 12 ? 1 : 0;
       month = month === 12 ? 1 : month + 1;
       if (!validDay()) return review("dia inexistente no próximo mês");

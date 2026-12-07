@@ -40,6 +40,8 @@ type Admin = SupabaseClient<Database>;
 type ActionRow = Database["public"]["Tables"]["scheduled_actions"]["Row"];
 
 const HOUR_MS = 3_600_000;
+/** Espera máxima além da data desenhada quando a análise prefere aguardar. */
+export const POST_QUOTE_MAX_WAIT_MS = 2 * 24 * 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 export class SmartFlowError extends Error {
@@ -792,6 +794,8 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
       .eq("id", run.id);
     return "waiting_cadence";
   }
+  // Uma espera sugerida pela análise nunca passa de dois dias além da data desenhada.
+  const waitLimit = plannedAt ? new Date(plannedAt.getTime() + POST_QUOTE_MAX_WAIT_MS) : null;
   /* ------------------------- contexto para a decisão ---------------------- */
 
   const messages = postQuote
@@ -882,6 +886,7 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     consultantNotes: notes,
     postQuoteContact: postQuote ? cadence?.contact : undefined,
     postQuoteContextNote: postQuote ? run.post_quote_context_note : null,
+    postQuoteWaitExhausted: waitLimit !== null && now.getTime() >= waitLimit.getTime(),
     activeConditions,
     config,
     control,
@@ -980,11 +985,19 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
 
   if (!phase && (decision.action === "wait" || !decision.strategy || !decision.message)) {
     const waitHours = decision.waitHours > 0 ? decision.waitHours : 24;
+    const waitUntil = new Date(now.getTime() + waitHours * HOUR_MS);
+    const boundedUntil =
+      waitLimit && waitUntil.getTime() > waitLimit.getTime()
+        ? new Date(Math.max(waitLimit.getTime(), now.getTime() + HOUR_MS))
+        : waitUntil;
     await db
       .from("followup_runs")
       .update({
         smart_state: "waiting_customer",
-        next_evaluation_at: new Date(now.getTime() + waitHours * HOUR_MS).toISOString(),
+        next_evaluation_at: boundedUntil.toISOString(),
+        ...(postQuote
+          ? { next_contact_reason: `Aguardando um pouco mais: ${decision.reason}`.slice(0, 300) }
+          : {}),
       })
       .eq("id", run.id);
     await patchControl(

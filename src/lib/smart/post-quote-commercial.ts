@@ -295,9 +295,10 @@ export function commercialPostQuoteDecision(
       hourCycle: "h23",
     }).format(now),
   );
-  const greeting = hour < 12 ? "Bom dia!" : hour < 18 ? "Boa tarde!" : "Boa noite!";
+  const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   const name = input.contactName?.trim().split(/\s+/)[0];
-  const message = `${greeting}${name && /^[\p{L}]{2,24}$/u.test(name) ? ` ${name},` : ""} ${pitch.text}`;
+  // "Bom dia, Ana! Conseguiu olhar…" — saudação com o nome e a pergunta em frase própria.
+  const message = `${greeting}${name && /^[\p{L}]{2,24}$/u.test(name) ? `, ${name}` : ""}! ${pitch.text}`;
   const quality = reviewMessage({
     message,
     contactName: input.contactName ?? null,

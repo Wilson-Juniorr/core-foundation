@@ -156,3 +156,30 @@ export function planPostQuoteActivation(input: {
     customerCommitmentAt,
   };
 }
+
+/**
+ * Quando o agente volta num ciclo de pós-cotação, a data é a da agenda desenhada:
+ * nunca antes de 24h da última mensagem do consultor e, se a data prevista já
+ * passou, 10h do primeiro dia útil. A análise da conversa decide SE volta, não QUANDO.
+ */
+export function postQuoteReturnAt(input: {
+  now: Date;
+  lastHumanAt: Date | null;
+  plannedAt: Date | null;
+  timezone?: string;
+  window?: SendWindow | null;
+}): Date {
+  const earliest = new Date(
+    Math.max(
+      input.now.getTime(),
+      input.lastHumanAt ? humanCooldownUntil(input.lastHumanAt).getTime() : 0,
+    ),
+  );
+  if (input.plannedAt && input.plannedAt.getTime() >= earliest.getTime())
+    return alignExplicitCommitment(
+      input.plannedAt,
+      input.window ?? null,
+      input.timezone ?? DEFAULT_TIMEZONE,
+    );
+  return firstContactNotBefore(earliest, input.timezone ?? DEFAULT_TIMEZONE, input.window ?? null);
+}

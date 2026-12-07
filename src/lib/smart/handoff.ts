@@ -81,6 +81,91 @@ export function isPassiveCustomerMessage(text: string | null | undefined): boole
   ].some((pattern) => pattern.test(value));
 }
 
+const SELF_MANAGED_TAIL =
+  "(?: (?:aqui|com calma|certinho|ai|hoje|amanha|depois|mais tarde|a noite|no fim de semana|com (?:meu|minha) (?:marido|esposa|socio|socia)|(?:e )?(?:qualquer (?:coisa|duvida) )?(?:eu )?te (?:retorno|aviso|pergunto|chamo|falo|procuro|dou (?:um )?retorno)))*";
+const SELF_MANAGED_SENTENCES: RegExp[] = [
+  // Saudação, reconhecimento e agradecimento.
+  /^(oi+e*|ola|opa|bom dia|boa tarde|boa noite)( tudo bem)?$/,
+  /^(ok|okay|certo|combinado|entendi|perfeito|show|valeu|beleza|blz|ta bom|ta otimo|tudo bem|tudo certo)$/,
+  /^((ok|certo|perfeito|tudo bem|beleza) )?((muito|muitissimo) )?(obrigad[oa]s?|agradeco|grat[oa])( viu| mesmo| pela atencao| pelo retorno| pelo envio)?$/,
+  // Avisou que vai olhar, analisar ou conversar por conta própria.
+  /^(eu |a gente |nos )?(ja )?(abri|recebi|vi|li|olhei)( aqui)? (o|a|os|as) (pdf|proposta|propostas|cotacao|cotacoes|material|materiais|arquivo|arquivos|mensagem|audio|opcoes)( (muito )?obrigad[oa])?$/,
+  new RegExp(
+    `^(?:(?:ok|certo|perfeito|tudo bem|beleza) )?(?:eu |a gente |nos )?(?:vou|vamos|irei) (?:dar uma (?:olhada|lida|analisada|conferida)|olhar|ver|analisar|avaliar|verificar|pensar|ler|conferir|estudar|conversar|falar)${SELF_MANAGED_TAIL}$`,
+  ),
+  new RegExp(
+    `^(?:hoje|amanha|depois|mais tarde|a noite|no fim de semana|com calma) (?:verifico|vejo|olho|analiso|leio|confiro)${SELF_MANAGED_TAIL}$`,
+  ),
+  new RegExp(`^(?:verifico|vejo|olho|analiso|leio|confiro)${SELF_MANAGED_TAIL}$`),
+  // Disse que volta a falar se precisar.
+  /^(eu )?(te|lhe) (retorno|aviso|pergunto|chamo|falo|procuro|dou (um )?retorno)$/,
+  /^(se|caso) (eu )?(tiver|surgir|tenha) (alguma |qualquer )?(duvida|coisa) (eu )?te (retorno|aviso|pergunto|chamo|procuro)$/,
+  /^qualquer (coisa|duvida) (eu )?te (retorno|aviso|pergunto|chamo|procuro)$/,
+  // Quem escreveu se apresentou ("sou a Adália, a mãe da Rafaella").
+  /^(eu )?sou (a|o) [a-z]+ (a |o )?(mae|pai|esposa|esposo|marido|filh[oa]|irma|irmao|soci[oa]) d[aeo] [a-z ]+$/,
+];
+
+/** Pedido, recusa ou intenção: sempre merece resposta sua. */
+const NEEDS_ANSWER_RE =
+  /\?|\b(nao|nunca|nem|pare|parar|quero|queria|gostaria|preciso|pode|poderia|consegue|conseguiria|manda|mande|envia|envie|fechar|contratar|cancelar|aguard\w*|esper\w*|falta|pendente|me (liga|chama|passa|explica|ajuda|envia|manda)|mas|porem|so que|ruim|pessim[oa]|absurdo|dificil|complicad[oa]|problema|errad[oa]|desist\w*|reclam\w*)\b/;
+
+/**
+ * O cliente só avisou que recebeu, vai analisar ou volta a falar se precisar.
+ * Não há pergunta esperando o consultor, então o acompanhamento pode seguir no
+ * prazo. Qualquer frase fora dessa lista mantém a trava conservadora.
+ */
+export function isSelfManagedCustomerReply(text: string | null | undefined): boolean {
+  const value = (text ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (!value.trim() || value.length > 400) return false;
+  if (NEEDS_ANSWER_RE.test(value) || detectPriceTalk(value) || detectTechnicalQuestion(value))
+    return false;
+  const sentences = value
+    .split(/[.!\n;]+/)
+    .map((part) =>
+      part
+        .replace(/[^a-z0-9 ]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(Boolean);
+  if (sentences.length === 0 || sentences.length > 8) return false;
+  return sentences.every(
+    (sentence) =>
+      sentence.length <= 140 && SELF_MANAGED_SENTENCES.some((pattern) => pattern.test(sentence)),
+  );
+}
+
+/** A última resposta do cliente deixa uma dívida de resposta com o consultor? */
+export function customerOwedReply(text: string | null | undefined): boolean {
+  return !isPassiveCustomerMessage(text) && !isSelfManagedCustomerReply(text);
+}
+
+export type BurstMessage = {
+  direction: string;
+  text_content: string | null;
+  message_type?: string | null;
+};
+
+/**
+ * Junta as respostas seguidas do cliente (mais recente primeiro, até a última
+ * mensagem enviada). Mídia sem texto torna a leitura desconhecida (`null`).
+ */
+export function customerBurstText(newestFirst: BurstMessage[]): string | null {
+  const burst: string[] = [];
+  for (const message of newestFirst) {
+    if (message.direction !== "inbound") break;
+    const text = message.text_content?.trim();
+    if (!text) return null;
+    burst.unshift(text);
+    // Não esconda uma pergunta anterior atrás de vários agradecimentos.
+    if (burst.length > 8) return null;
+  }
+  return burst.length > 0 ? burst.join("\n") : null;
+}
+
 /* --------------------------- janela de retorno --------------------------- */
 
 export const RETURN_WINDOW_START = "09:00";
@@ -234,7 +319,7 @@ export function decideReturn(input: ReturnInput): ReturnDecision {
   if (
     input.lastInboundAt &&
     (!input.lastHumanAt || input.lastInboundAt > input.lastHumanAt) &&
-    !isPassiveCustomerMessage(input.lastInboundText)
+    customerOwedReply(input.lastInboundText)
   ) {
     return {
       mode: "hold",

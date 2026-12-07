@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { DEFAULT_TIMEZONE, makeWindow, mergeWindows } from "@/lib/followup/time";
+import { loadCustomerBurstText } from "./customer-burst.server";
 import { pendingCommitments } from "./commitments.server";
 import { planPostQuoteActivation, type PostQuoteActivationPlan } from "./post-quote-activation";
 
@@ -15,7 +16,7 @@ export async function loadPostQuoteActivationPlan(
   flowId?: string,
   ignoreCommitmentIds: readonly string[] = [],
 ): Promise<PostQuoteActivationPlan> {
-  const [settingsResult, controlResult, allCommitments, lastInboundResult] = await Promise.all([
+  const [settingsResult, controlResult, allCommitments, lastInboundText] = await Promise.all([
     db
       .from("user_settings")
       .select("timezone,send_window_start,send_window_end")
@@ -27,20 +28,11 @@ export async function loadPostQuoteActivationPlan(
       .eq("conversation_id", conversationId)
       .maybeSingle(),
     pendingCommitments(db, conversationId),
-    db
-      .from("messages")
-      .select("text_content")
-      .eq("conversation_id", conversationId)
-      .eq("direction", "inbound")
-      .order("sent_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    loadCustomerBurstText(db, conversationId),
   ]);
   const commitments = allCommitments.filter((item) => !ignoreCommitmentIds.includes(item.id));
   if (settingsResult.error) throw new Error(settingsResult.error.message);
   if (controlResult.error) throw new Error(controlResult.error.message);
-  if (lastInboundResult.error) throw new Error(lastInboundResult.error.message);
 
   let flow: { window_start: string | null; window_end: string | null } | null = null;
   if (flowId) {
@@ -66,7 +58,7 @@ export async function loadPostQuoteActivationPlan(
     activatedAt,
     control: controlResult.data,
     commitments,
-    lastInboundText: lastInboundResult.data?.text_content ?? null,
+    lastInboundText,
     window,
     timezone,
   });

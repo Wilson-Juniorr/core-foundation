@@ -1,3 +1,14 @@
+# Auditoria integral solicitada em 07/12 — sem homologação de produção
+
+- [x] Consultar os oito ciclos Smart mais recentes em modo somente leitura: todos sem política pós-cotação e sem mensagem futura agendada; não confundir próxima análise com próximo envio
+- [x] Ampliar regressões de memória/contagem, respostas seguidas, compromissos, datas, estratégia e retomada; executar suíte final superior a 350 casos e registrar resultado verdadeiro no relatório da rodada
+- [x] Corrigir retomada: aviso de análise não é dívida humana; pergunta antes de agradecimento e mídia ilegível continuam protegidas; agenda pós-cotação não recebe dias extras arbitrários da IA
+- [x] Preservar pressão, cooldown, opt-out, pausa, aprovação, transporte incerto, isolamento e contagem; nenhum envio de WhatsApp nem migração de cliente real durante testes
+- [ ] Conferir as fichas pela conta do proprietário: acesso automático recusado porque o solicitante não corresponde a uma conta; aguardando entrada na prévia
+- [ ] Aplicar a troca aos clientes de dezembro: depende da conferência explícita de cada cliente em Hoje e da cotação correta; simulação isolada não altera a agenda real
+- [ ] Corrigir destino dos agendamentos: ferramenta oficial lista jobs existentes, mas não permite converter os não gerenciados mantendo a credencial; dependência da plataforma, sem duplicar jobs
+- [ ] Publicar e homologar envio/recibo com contato controlado pelo proprietário: aprovação de publicação e envio real não realizada nesta rodada
+
 # Pós-cotação funcionando como foi desenhado — plano aprovado em 07/12
 
 - [x] Leitura de datas: expressão vaga só adia com pedido de retorno na mesma frase (ou como resposta inteira); teto de 14 dias; regressão com a frase real "mais pra frente quero colocar meus filhos"

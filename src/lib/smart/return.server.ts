@@ -11,8 +11,10 @@ import type { Database } from "@/integrations/supabase/types";
 import { completeStructured } from "@/lib/ai/gateway.server";
 import { writeAudit } from "@/lib/audit/log.server";
 import { logEvent } from "@/lib/crm.server";
-import { DEFAULT_TIMEZONE, zonedParts } from "@/lib/followup/time";
+import { DEFAULT_TIMEZONE, makeWindow, mergeWindows, zonedParts } from "@/lib/followup/time";
 import { messageContextText, messageMediaStatus } from "@/lib/whatsapp/message-context";
+import { loadCustomerBurstText } from "./customer-burst.server";
+import { postQuoteReturnAt } from "./post-quote-activation";
 import {
   isPostQuoteManuallyPaused,
   POST_QUOTE_MANUAL_PAUSE,
@@ -22,7 +24,7 @@ import {
   alignToBusinessWindow,
   businessDaysAt,
   decideReturn,
-  isPassiveCustomerMessage,
+  customerOwedReply,
   isSensitiveKind,
   serviceCompletionBlock,
   RETURN_MODE_LABELS,
@@ -146,7 +148,7 @@ async function resumableRuns(db: Admin, conversationId: string, manually = false
   const { data, error } = await db
     .from("followup_runs")
     .select(
-      "id, user_id, contact_id, opportunity_id, status, smart_state, policy_key, stop_reason, next_contact_at, next_contact_reason, updated_at, followup_flows!inner(kind)",
+      "id, user_id, contact_id, opportunity_id, status, smart_state, policy_key, stop_reason, next_contact_at, next_contact_reason, updated_at, followup_flows!inner(kind,window_start,window_end)",
     )
     .eq("conversation_id", conversationId)
     .in("status", ["active", "paused"])
@@ -312,16 +314,7 @@ async function latestReturnInstruction(db: Admin, conversationId: string) {
 }
 
 async function latestCustomerText(db: Admin, conversationId: string) {
-  const { data } = await db
-    .from("messages")
-    .select("text_content")
-    .eq("conversation_id", conversationId)
-    .eq("direction", "inbound")
-    .order("sent_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  return data?.text_content ?? null;
+  return loadCustomerBurstText(db, conversationId);
 }
 
 /** Analisa uma conversa que está com você e grava o plano de volta. */
@@ -372,10 +365,40 @@ export async function computeReturnPlan(db: Admin, control: ControlRow, now = ne
   };
 
   let decision = decideReturn(input);
-  if (decision.source === "fallback") {
+  const postQuoteRun = runs.find((run) => run.policy_key === POST_QUOTE_POLICY);
+  // Sem nenhuma mensagem do cliente nem sua, não há conversa para interpretar:
+  // histórico ausente não segura o acompanhamento neutro do pós-cotação.
+  const nothingToInterpret =
+    Boolean(postQuoteRun) && !control.last_inbound_at && !control.last_human_message_at;
+  if (decision.source === "fallback" && !nothingToInterpret) {
     const contactId = runs[0]?.contact_id ?? null;
     const ai = await aiReturnProposal(db, control, contactId, now);
     decision = decideReturn({ ...input, aiProposal: ai });
+  }
+  if (postQuoteRun && decision.mode !== "hold" && decision.source !== "instruction") {
+    const { data: settings, error } = await db
+      .from("user_settings")
+      .select("timezone,send_window_start,send_window_end")
+      .eq("user_id", control.user_id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    // A análise decide se o agente volta; a data é a da agenda desenhada.
+    decision = {
+      ...decision,
+      at: postQuoteReturnAt({
+        now,
+        lastHumanAt: input.lastHumanAt,
+        plannedAt: postQuoteRun.next_contact_at ? new Date(postQuoteRun.next_contact_at) : null,
+        timezone: settings?.timezone ?? DEFAULT_TIMEZONE,
+        window: mergeWindows(
+          makeWindow(settings?.send_window_start ?? "09:00", settings?.send_window_end ?? "20:00"),
+          makeWindow(
+            postQuoteRun.followup_flows.window_start ?? "09:00",
+            postQuoteRun.followup_flows.window_end ?? "19:00",
+          ),
+        ),
+      }),
+    };
   }
 
   await db
@@ -448,7 +471,7 @@ export async function applyReturn(
         control.last_inbound_at &&
         (!control.last_human_message_at ||
           control.last_inbound_at > control.last_human_message_at) &&
-        !isPassiveCustomerMessage(latest),
+        customerOwedReply(latest),
       ),
       commitments: commitments ?? [],
     });
@@ -612,7 +635,7 @@ export async function processReturns(
     const human = control.last_human_message_at ? new Date(control.last_human_message_at) : null;
     if (inbound && (!human || inbound > human) && control.return_source !== "instruction") {
       const lastInboundText = await latestCustomerText(db, control.conversation_id);
-      if (!isPassiveCustomerMessage(lastInboundText)) {
+      if (customerOwedReply(lastInboundText)) {
         await holdForCustomer(db, control.conversation_id);
         continue;
       }

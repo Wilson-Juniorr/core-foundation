@@ -114,4 +114,76 @@ describe("post-quote fallback uses real decision and quality", () => {
       ),
     ).toMatchObject({ action: "send", model: "post-quote-standard" });
   });
+  it.each(["Vou analisar com calma", "Abri o PDF. Vou dar uma olhada. Obrigada"])(
+    "AI offline: a self-managed reply (%s) does not freeze neutral follow-up",
+    async (text) => {
+      gateway.mockRejectedValue(new Error("offline"));
+      const result = await decideNextStep(
+        {} as never,
+        input({
+          recentMessages: [
+            { direction: "inbound", type: "text", text, at: "2026-12-07T10:00:00Z" },
+          ],
+        }),
+      );
+      expect(result.action).toBe("send");
+      if (!result.message) throw new Error("Missing neutral message");
+      expect(
+        reviewMessage({
+          message: result.message,
+          contactName: null,
+          previousOutbound: [],
+          inboundTexts: [text],
+          memorySummary: null,
+          sensitivePhase: false,
+          neutralFollowUp: true,
+        }).verdict,
+      ).toBe("ok");
+    },
+  );
+  it.each(["Qual o valor?", "Vou analisar e aguardo sua resposta", null])(
+    "wait exhaustion never overrides an unanswered reply (%s)",
+    async (text) => {
+      gateway.mockResolvedValue({
+        data: {
+          action: "wait",
+          strategy: "none",
+          confidence: 0.9,
+          wait_hours: 72,
+          next_responsible: "customer",
+          reason: "aguardar",
+        },
+      });
+      expect(
+        await decideNextStep(
+          {} as never,
+          input({
+            postQuoteWaitExhausted: true,
+            recentMessages: [
+              { direction: "inbound", type: "text", text, at: "2026-12-07T10:00:00Z" },
+            ],
+          }),
+        ),
+      ).toMatchObject({ action: "handoff", message: null });
+    },
+  );
+  it("a question followed by thanks remains unanswered in the offline fallback", async () => {
+    gateway.mockRejectedValue(new Error("offline"));
+    expect(
+      await decideNextStep(
+        {} as never,
+        input({
+          recentMessages: [
+            {
+              direction: "inbound",
+              type: "text",
+              text: "Pode me enviar a outra opção",
+              at: "2026-12-07T10:00:00Z",
+            },
+            { direction: "inbound", type: "text", text: "Obrigado", at: "2026-12-07T10:01:00Z" },
+          ],
+        }),
+      ),
+    ).toMatchObject({ action: "handoff", message: null });
+  });
 });
