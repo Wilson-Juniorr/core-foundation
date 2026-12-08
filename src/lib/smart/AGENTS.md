@@ -1,0 +1,1 @@
+- Smart pressure counts touches via `pressureCounts` (`src/lib/smart/pressure.ts`, tested) and never postpones a post-quote run: counting each message made a just-sent quote exceed the limit and hide a +3-day delay behind the shown date.

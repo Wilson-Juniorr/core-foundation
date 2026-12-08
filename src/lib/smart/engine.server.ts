@@ -789,7 +789,9 @@ async function evaluateClaimedSmartRun(db: Admin, runId: string): Promise<string
     }
   }
 
-  if (pressure.score > config.max_pressure && !phase) {
+  // No pós-cotação o ritmo desenhado (dias úteis, até oito contatos) já é o
+  // controle de pressão: adiar aqui deixava a data mostrada diferente da real.
+  if (!postQuote && pressure.score > config.max_pressure && !phase) {
     await db
       .from("followup_runs")
       .update({

@@ -6,6 +6,7 @@
  * inteligentes preparadas antes disso.
  */
 
+import { pressureCounts } from "./pressure";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/integrations/supabase/types";
@@ -123,9 +124,8 @@ export async function refreshPressure(
   const lastOutbound = outboundRows[0]?.sent_at ?? null;
   const lastInboundAt = inbound?.[0]?.sent_at ?? null;
 
-  const unanswered = lastInboundAt
-    ? outboundRows.filter((row) => row.sent_at > lastInboundAt).length
-    : outboundRows.length;
+  // Contatos (mensagens seguidas em até 10 min contam uma vez), não mensagens.
+  const counts = pressureCounts(outboundRows, lastInboundAt);
 
   const negativeSignals = (inbound ?? []).filter((row) => {
     const text = row.text_content ?? "";
@@ -133,9 +133,9 @@ export async function refreshPressure(
   }).length;
 
   const pressure = computePressure({
-    outboundLast7d: outboundRows.length,
-    unansweredAttempts: unanswered,
-    audioLast7d: outboundRows.filter((row) => row.message_type === "audio").length,
+    outboundLast7d: counts.outboundTouches,
+    unansweredAttempts: counts.unansweredTouches,
+    audioLast7d: counts.audioTouches,
     hoursSinceLastOutbound: lastOutbound
       ? (Date.now() - new Date(lastOutbound).getTime()) / 3_600_000
       : null,
