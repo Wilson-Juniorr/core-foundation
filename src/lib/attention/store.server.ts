@@ -17,6 +17,7 @@ import { chunk, fetchAllPages } from "./paging";
 type Client = SupabaseClient<Database>;
 
 const MAX_AUTORESOLVE_PER_SYNC = 3000;
+const SYNC_CONCURRENCY = 8;
 type Row = Database["public"]["Tables"]["attention_items"]["Row"] & {
   contacts?: { name: string } | null;
 };
@@ -129,9 +130,12 @@ export async function syncAttention(
   let pausedRuns = 0;
   const detectedKeys = new Set<string>();
 
-  for (const candidate of candidates) {
-    detectedKeys.add(candidate.dedupe_key);
-    if (closedKeys.has(candidate.dedupe_key)) continue;
+  for (const candidate of candidates) detectedKeys.add(candidate.dedupe_key);
+
+  // Cada pendência é independente (chave única por problema): grava em pequenos
+  // grupos simultâneos para a tela não esperar uma gravação por vez.
+  const applyCandidate = async (candidate: (typeof candidates)[number]): Promise<void> => {
+    if (closedKeys.has(candidate.dedupe_key)) return;
     const current = existing.get(candidate.dedupe_key);
     const blocks = candidate.blocks_automation || HANDOFF_KINDS.has(candidate.kind);
 
@@ -165,7 +169,7 @@ export async function syncAttention(
 
       if (error) {
         console.error("attention_insert_failed", error.message);
-        continue;
+        return;
       }
       created += 1;
 
@@ -178,7 +182,7 @@ export async function syncAttention(
           candidate.title,
         );
       }
-      continue;
+      return;
     }
 
     // Deduplicação: o mesmo problema atualiza o item existente.
@@ -213,6 +217,9 @@ export async function syncAttention(
         candidate.title,
       );
     }
+  };
+  for (const group of chunk(candidates, SYNC_CONCURRENCY)) {
+    await Promise.all(group.map(applyCandidate));
   }
 
   // O que não foi detectado agora deixou de existir: fecha automaticamente.

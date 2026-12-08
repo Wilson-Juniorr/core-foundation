@@ -1,0 +1,35 @@
+# Revisão total — 08/12/2026
+
+Escopo: telas, janelas, fluxos de ativação, banco e rotinas automáticas. Nenhuma mensagem
+de WhatsApp foi enviada; o único cliente alterado foi o cliente de teste criado para a revisão
+(arquivado ao final).
+
+## Corrigido
+
+| Problema | Causa | Correção | Evidência |
+| --- | --- | --- | --- |
+| Janela "Novo cliente" cortada à direita | A base das janelas não limitava a largura do conteúdo (42 px de estouro em 916 px, 115 px em 375 px) | Largura, altura e rolagem limitadas na base de todas as janelas | 6 janelas de Follow-ups/Biblioteca/Clientes + 7 da ficha, em 375/916/1440: sem estouro |
+| Tela de Conversas sem uso | — | Retirada; o endereço antigo leva para Hoje; a ficha mostra as mensagens em leitura | 12 telas × 3 tamanhos sem erro |
+| Horários no fuso do computador | `formatDateTime` usava o fuso do navegador | Sempre São Paulo | `datetime.test.ts` |
+| Pós-cotação não ativava sem cotação | 80 de 119 clientes sem cotação aberta | A ativação cria a cotação | jornada cadastro→ativar→pausar→encerrar |
+| 17.931 pendências abertas, tela de Atenção levando 40–65 s | A conferência lia só as primeiras 1000 pendências: as demais nunca eram encerradas e conversas pessoais (sem cliente) viravam pendência | Leitura em páginas, gravação em grupos, conversa sem cliente não gera pendência | 17.931 → 117 abertas; lista em 2,9 s; `paging.test.ts` |
+| Pendências antigas segurando envios | Mesma causa: 47 bloqueios nunca reavaliados | Reavaliados: restaram 36, todos confirmados hoje pela conversa atual | consulta ao banco |
+| Consulta de mensagens lenta (61 mil chamadas, 335 ms) | Sem índice por data | Índices `0014` | plano usa o índice |
+
+## Estado que depende do consultor (não alterado)
+
+- 36 bloqueios atuais: 33 clientes com objeção/pergunta que só o consultor responde, 3 prontos para fechar.
+- 5 envios presos "em andamento" desde set–nov (não se sabe se saíram): decidir em Configurações → Sistema.
+- 15 envios com falha de ago–out em ciclos já encerrados; 8 bloqueados dos clientes congelados de setembro (regra: não reativar).
+- 9 clientes no agente antigo aguardando conferência um a um em Hoje.
+- Fluxo duplicado "Pós-cotação — até a decisão" sem política segue ativo e aparece como opção genérica.
+
+## Não verificado
+
+- Envio e recibo reais de WhatsApp (não foram feitos envios).
+- As rotinas automáticas continuam apontando para a prévia; cerca de metade das chamadas por hora é registrada como "tempo esgotado" (a rotina leva mais de 5 s).
+- Tempos de carregamento do aplicativo publicado: sem medições registradas no período.
+
+## Verificações
+
+471 testes (33 arquivos), tipos e build OK; lint dos arquivos alterados sem erros.

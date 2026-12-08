@@ -54,7 +54,19 @@ function AttentionPage() {
   const bucket: AttentionBucket | null =
     tab === "snoozed" || tab === "all" ? null : (tab as AttentionBucket);
 
-  const attention = useQuery(attentionQuery({ status, bucket }));
+  // A lista abre na hora com o que já está registrado; a conferência das conversas
+  // roda uma vez ao entrar (não a cada troca de aba) e atualiza a lista quando termina.
+  const attention = useQuery(attentionQuery({ status, bucket, sync: false }));
+  const background = useQuery({
+    queryKey: ["attention-background-sync"],
+    queryFn: async () => {
+      await syncAttentionNow();
+      void queryClient.invalidateQueries({ queryKey: attentionKeys.root });
+      return true;
+    },
+    staleTime: 2 * 60_000,
+    retry: false,
+  });
 
   const sync = useMutation({
     mutationFn: () => syncAttentionNow(),
@@ -75,8 +87,12 @@ function AttentionPage() {
       title="Precisa de Mim"
       description="A fila do que depende de você, com a prioridade sempre explicada."
       actions={
-        <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>
-          {sync.isPending ? (
+        <Button
+          variant="outline"
+          onClick={() => sync.mutate()}
+          disabled={sync.isPending || background.isFetching}
+        >
+          {sync.isPending || background.isFetching ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
             <RefreshCw className="size-4" />

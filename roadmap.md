@@ -131,7 +131,7 @@
 - [x] Ativação, pausa, reagendar, encerrar e aviso de revisão conferidos no navegador (desktop e celular) com cliente fictício, sem envio; dados de teste apagados
 - [x] Ciclo completo isolado: ativar → 1º contato → mensagem → aceite → contagem → próximo; resposta nova invalida; pausa/reagendar preservam contagem; aprovação mantém horário; 8º encerra sem 9º; tarefa manual preservada; falhas visíveis
 - [ ] Homologar no app publicado: cron real disparando, envio real UAZAPI e recebimento de recibo (depende de publicar)
-- [ ] Página do cliente no celular tem rolagem lateral (523px em tela de 390px) — anterior a esta rodada, fora do painel
+- [x] Página do cliente no celular sem rolagem lateral (conferida em 375px, todas as abas e janelas)
 - [x] Memória em conversas com mais de 400 mensagens
 - [x] Janelas sem interseção bloqueiam; aprovação mantém horário; sem reenvio cego
 - [x] Botão "Ativar pós-cotação" + próximo contato visível
@@ -150,3 +150,12 @@
 - [x] Ciclo antigo nomeado como conflito, nunca substituído automaticamente; clássico só substitui outro clássico com confirmação
 - [ ] Publicar e conferir no app publicado com um contato controlado pelo usuário
 - [ ] Decidir com o usuário o destino dos 15 Smart antigos vivos (4 ativos, 11 pausados): hoje bloqueiam nova ativação nessas conversas até serem encerrados
+
+## Revisão total (08/12/2026) — docs/verification/full-review.md
+
+- [x] Janelas sem corte em 375/916/1440; tela de Conversas retirada; horários em São Paulo
+- [x] Pendências: leitura completa, conversas pessoais ignoradas, tela de Atenção abre na hora
+- [ ] Usuário decide os 5 envios presos "em andamento" (set–nov) em Configurações → Sistema
+- [ ] Usuário decide se o fluxo duplicado "Pós-cotação — até a decisão" (sem política) deve ser desativado
+- [ ] Rotinas automáticas apontando para a prévia e passando de 5 s por chamada (depende de conversão dos agendamentos)
+- [ ] Publicar esta rodada
