@@ -46,6 +46,28 @@ describe("objeção que segura a automação", () => {
     );
   });
 
+  it("caso real: releitura do histórico carimba hoje numa objeção já respondida há dias → não trava", () => {
+    expect(
+      objectionHold({
+        objectionAt: "2026-12-08T14:42:33Z",
+        lastInboundAt: "2026-12-05T19:28:16Z",
+        lastOutboundAt: "2026-12-05T22:47:07Z",
+        now: new Date("2026-12-08T14:45:00Z"),
+      }),
+    ).toBe("none");
+  });
+
+  it("cliente voltou a falar depois da sua resposta e a objeção é dessa fala → trava", () => {
+    expect(
+      objectionHold({
+        objectionAt: "2026-12-08T13:05:00Z",
+        lastInboundAt: "2026-12-08T13:00:00Z",
+        lastOutboundAt: "2026-12-05T22:47:07Z",
+        now,
+      }),
+    ).toBe("blocking");
+  });
+
   it("data ilegível nunca trava", () => {
     expect(objectionHold({ objectionAt: "abc", lastOutboundAt: null, now })).toBe("informative");
     expect(objectionHold({ objectionAt: null, lastOutboundAt: null, now })).toBe("informative");
@@ -82,22 +104,36 @@ describe("retomada do que a pendência pausou", () => {
     ).toBe(true);
     expect(shouldResumeAfterHandoff({ ...base, recordedPausedAt: undefined })).toBe(true);
   });
-  it("nunca retoma pausa sua feita depois, pausa manual do pós-cotação ou ciclo não pausado", () => {
+  it("nunca retoma pausa sua feita depois nem ciclo não pausado", () => {
     expect(shouldResumeAfterHandoff({ ...base, recordedPausedAt: "2026-12-08T10:00:00Z" })).toBe(
       false,
     );
-    expect(
-      shouldResumeAfterHandoff({
-        ...base,
-        stopReason: "post_quote_manual_pause",
-        recordedPausedAt: undefined,
-      }),
-    ).toBe(false);
     expect(
       shouldResumeAfterHandoff({ ...base, runStatus: "active", recordedPausedAt: undefined }),
     ).toBe(false);
     expect(
       shouldResumeAfterHandoff({ ...base, runStatus: "stopped", recordedPausedAt: undefined }),
+    ).toBe(false);
+  });
+  it("pós-cotação 'pausado por você' só volta com prova de que foi a pendência", () => {
+    const manual = { ...base, stopReason: "post_quote_manual_pause", recordedPausedAt: undefined };
+    // sem prova nenhuma: é pausa sua, fica como está
+    expect(shouldResumeAfterHandoff(manual)).toBe(false);
+    // caso real: pausado um segundo depois de a pendência nascer
+    expect(
+      shouldResumeAfterHandoff({
+        ...manual,
+        runPausedAt: "2026-12-08T14:45:03.176Z",
+        itemFirstDetectedAt: "2026-12-08T14:45:02.179Z",
+      }),
+    ).toBe(true);
+    // pausa sua horas depois de a pendência nascer
+    expect(
+      shouldResumeAfterHandoff({
+        ...manual,
+        runPausedAt: "2026-12-08T18:00:00Z",
+        itemFirstDetectedAt: "2026-12-08T14:45:02.179Z",
+      }),
     ).toBe(false);
   });
 });

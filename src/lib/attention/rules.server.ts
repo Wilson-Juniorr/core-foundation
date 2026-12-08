@@ -466,6 +466,7 @@ export async function detectAttention(
       .at(-1);
     const hold = objectionHold({
       objectionAt: latestObjectionAt ?? memory.updated_at,
+      lastInboundAt: last.inbound,
       lastOutboundAt: last.outbound,
       now,
     });

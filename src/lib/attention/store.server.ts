@@ -84,7 +84,7 @@ export async function syncAttention(
   // Todas as pendências vivas, em páginas: com mais de mil linhas a consulta única
   // deixava as demais abertas para sempre (e segurando envios do cliente).
   const SYNC_COLUMNS =
-    "id, dedupe_key, status, snoozed_until, occurrences, suggested_action_source, contact_id, blocks_automation, metadata";
+    "id, dedupe_key, status, snoozed_until, occurrences, suggested_action_source, contact_id, blocks_automation, metadata, first_detected_at";
   const existingRows = await fetchAllPages(async (from, to) => {
     const { data, error } = await db
       .from("attention_items")
@@ -208,7 +208,13 @@ export async function syncAttention(
 
     // Deixou de travar (você respondeu, ou ficou antiga): o que ela pausou volta.
     if (!error && !blocks && current.blocks_automation)
-      await resumeRunsPausedByItem(db, userId, current.id, current.metadata);
+      await resumeRunsPausedByItem(
+        db,
+        userId,
+        current.id,
+        current.metadata,
+        current.first_detected_at,
+      );
 
     // Handoff continua valendo enquanto o item está aberto: automações iniciadas
     // depois da detecção também devem ser pausadas.
@@ -247,7 +253,8 @@ export async function syncAttention(
   }
   // A pendência que sumiu sozinha devolve os acompanhamentos que ela mesma pausou.
   for (const row of stale.slice(0, MAX_AUTORESOLVE_PER_SYNC)) {
-    if (row.blocks_automation) await resumeRunsPausedByItem(db, userId, row.id, row.metadata);
+    if (row.blocks_automation)
+      await resumeRunsPausedByItem(db, userId, row.id, row.metadata, row.first_detected_at);
   }
 
   return {
@@ -348,6 +355,7 @@ async function resumeRunsPausedByItem(
   userId: string,
   itemId: string,
   metadata: unknown,
+  firstDetectedAt: string | null,
 ): Promise<number> {
   const meta = (metadata ?? {}) as { paused_run_ids?: unknown; paused_run_at?: unknown };
   const ids = Array.isArray(meta.paused_run_ids) ? (meta.paused_run_ids as string[]) : [];
@@ -367,6 +375,7 @@ async function resumeRunsPausedByItem(
         runPausedAt: run.paused_at,
         stopReason: run.stop_reason,
         recordedPausedAt: recorded[run.id] || null,
+        itemFirstDetectedAt: firstDetectedAt,
       })
     )
       continue;

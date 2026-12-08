@@ -19,16 +19,21 @@ function time(value: string | Date | null | undefined): number | null {
  * - respondida (você falou depois dela) → some;
  * - sem resposta e recente → trava a automação e pede você;
  * - sem resposta e antiga → continua visível, sem travar.
- * Sem data confiável, trata como recente a partir da última leitura conhecida.
+ * A data gravada é a da leitura, não a da mensagem: uma releitura do histórico
+ * carimba "agora" numa objeção de dias atrás. Como objeção só nasce de mensagem
+ * do cliente, ela nunca é mais nova que a última mensagem dele.
  */
 export function objectionHold(input: {
   objectionAt: string | Date | null | undefined;
+  lastInboundAt?: string | Date | null | undefined;
   lastOutboundAt: string | Date | null | undefined;
   now: Date;
 }): HandoffHold {
-  const raised = time(input.objectionAt);
+  const stamped = time(input.objectionAt);
+  const inbound = time(input.lastInboundAt);
   const replied = time(input.lastOutboundAt);
-  if (raised === null) return "informative";
+  if (stamped === null) return "informative";
+  const raised = inbound === null ? stamped : Math.min(stamped, inbound);
   if (replied !== null && replied > raised) return "none";
   const ageDays = (input.now.getTime() - raised) / 86_400_000;
   return ageDays <= OBJECTION_BLOCK_DAYS ? "blocking" : "informative";
@@ -49,15 +54,25 @@ export function readyToCloseBlocks(input: {
   return inbound >= outbound;
 }
 
-/** Só retoma o que a própria pendência pausou e ninguém mexeu depois. */
+/**
+ * Só retoma o que a própria pendência pausou e ninguém mexeu depois. Uma pausa
+ * "feita por você" no pós-cotação só é desfeita com prova de que foi a pendência
+ * (instante gravado, ou pausa nos dois minutos seguintes à criação dela — como
+ * a versão anterior pausava).
+ */
 export function shouldResumeAfterHandoff(input: {
   runStatus: string;
   runPausedAt: string | null;
   stopReason: string | null;
   recordedPausedAt: string | null | undefined;
+  itemFirstDetectedAt?: string | null;
 }): boolean {
   if (input.runStatus !== "paused") return false;
-  if (input.stopReason === "post_quote_manual_pause") return false;
-  if (!input.recordedPausedAt) return true;
-  return time(input.runPausedAt) === time(input.recordedPausedAt);
+  const pausedAt = time(input.runPausedAt);
+  const recorded = time(input.recordedPausedAt);
+  if (recorded !== null) return pausedAt === recorded;
+  if (input.stopReason !== "post_quote_manual_pause") return true;
+  const created = time(input.itemFirstDetectedAt);
+  if (pausedAt === null || created === null) return false;
+  return pausedAt >= created - 5_000 && pausedAt <= created + 120_000;
 }
