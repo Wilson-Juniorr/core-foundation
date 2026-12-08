@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 import { logEvent } from "@/lib/crm.server";
+import { shouldResumeAfterHandoff } from "./handoff-rules";
 import { detectAttention } from "./rules.server";
 import type {
   AttentionCounts,
@@ -24,13 +25,12 @@ type Row = Database["public"]["Tables"]["attention_items"]["Row"] & {
 
 const SELECT = "*, contacts(name)";
 
-/** Situações que exigem intervenção humana antes de qualquer automação seguir. */
-const HANDOFF_KINDS = new Set([
-  "discount_requested",
-  "call_requested",
-  "objection_needs_human",
-  "ready_to_close",
-]);
+/**
+ * Situações que sempre exigem você antes de qualquer automação seguir. Objeção e
+ * "quer fechar" decidem caso a caso em `handoff-rules.ts` (respondida ou antiga
+ * não trava).
+ */
+const HANDOFF_KINDS = new Set(["discount_requested", "call_requested"]);
 
 export function mapItem(row: Row): AttentionItem {
   return {
@@ -84,7 +84,7 @@ export async function syncAttention(
   // Todas as pendências vivas, em páginas: com mais de mil linhas a consulta única
   // deixava as demais abertas para sempre (e segurando envios do cliente).
   const SYNC_COLUMNS =
-    "id, dedupe_key, status, snoozed_until, occurrences, suggested_action_source, contact_id";
+    "id, dedupe_key, status, snoozed_until, occurrences, suggested_action_source, contact_id, blocks_automation, metadata";
   const existingRows = await fetchAllPages(async (from, to) => {
     const { data, error } = await db
       .from("attention_items")
@@ -206,6 +206,10 @@ export async function syncAttention(
     if (error) console.error("attention_update_failed", error.message);
     else updated += 1;
 
+    // Deixou de travar (você respondeu, ou ficou antiga): o que ela pausou volta.
+    if (!error && !blocks && current.blocks_automation)
+      await resumeRunsPausedByItem(db, userId, current.id, current.metadata);
+
     // Handoff continua valendo enquanto o item está aberto: automações iniciadas
     // depois da detecção também devem ser pausadas.
     if (blocks && current.status === "open" && current.contact_id) {
@@ -241,6 +245,10 @@ export async function syncAttention(
       .in("id", ids);
     if (error) console.error("attention_autoresolve_failed", error.message);
   }
+  // A pendência que sumiu sozinha devolve os acompanhamentos que ela mesma pausou.
+  for (const row of stale.slice(0, MAX_AUTORESOLVE_PER_SYNC)) {
+    if (row.blocks_automation) await resumeRunsPausedByItem(db, userId, row.id, row.metadata);
+  }
 
   return {
     created,
@@ -268,12 +276,15 @@ async function pauseConflictingAutomation(
     .maybeSingle();
   if (settings && settings.pause_automation_on_handoff === false) return 0;
 
+  // O pós-cotação não é pausado aqui: a política de envio já segura a mensagem
+  // enquanto a pendência está aberta, e uma pausa viraria "pausado por você".
   const { data: runs } = await db
     .from("followup_runs")
     .select("id")
     .eq("user_id", userId)
     .eq("contact_id", contactId)
-    .eq("status", "active");
+    .eq("status", "active")
+    .or("policy_key.is.null,policy_key.neq.post_quote_v1");
   if (!runs || runs.length === 0) return 0;
 
   const { pauseRun } = await import("@/lib/followup/engine.server");
@@ -297,6 +308,15 @@ async function pauseConflictingAutomation(
     const previous = Array.isArray(currentMeta["paused_run_ids"])
       ? (currentMeta["paused_run_ids"] as string[])
       : [];
+    // Guarda o instante exato da pausa: só ela é desfeita quando a pendência some.
+    const { data: pausedRows } = await db
+      .from("followup_runs")
+      .select("id, paused_at")
+      .in("id", paused);
+    const pausedAt = {
+      ...((currentMeta["paused_run_at"] ?? {}) as Record<string, string>),
+      ...Object.fromEntries((pausedRows ?? []).map((row) => [row.id, row.paused_at ?? ""])),
+    };
 
     await db
       .from("attention_items")
@@ -304,6 +324,7 @@ async function pauseConflictingAutomation(
         metadata: {
           ...currentMeta,
           paused_run_ids: Array.from(new Set([...previous, ...paused])),
+          paused_run_at: pausedAt,
         } as unknown as Row["metadata"],
       })
       .eq("id", itemId);
@@ -316,6 +337,55 @@ async function pauseConflictingAutomation(
   }
 
   return paused.length;
+}
+
+/**
+ * Retoma só os acompanhamentos que esta pendência pausou e que ninguém mexeu
+ * depois (pausa sua, encerramento e pausa manual do pós-cotação ficam como estão).
+ */
+async function resumeRunsPausedByItem(
+  db: Client,
+  userId: string,
+  itemId: string,
+  metadata: unknown,
+): Promise<number> {
+  const meta = (metadata ?? {}) as { paused_run_ids?: unknown; paused_run_at?: unknown };
+  const ids = Array.isArray(meta.paused_run_ids) ? (meta.paused_run_ids as string[]) : [];
+  if (ids.length === 0) return 0;
+  const recorded = (meta.paused_run_at ?? {}) as Record<string, string | undefined>;
+  const { data: runs } = await db
+    .from("followup_runs")
+    .select("id, status, paused_at, stop_reason, contact_id")
+    .eq("user_id", userId)
+    .in("id", ids);
+  const { resumeRun } = await import("@/lib/followup/engine.server");
+  const resumed: string[] = [];
+  for (const run of runs ?? []) {
+    if (
+      !shouldResumeAfterHandoff({
+        runStatus: run.status,
+        runPausedAt: run.paused_at,
+        stopReason: run.stop_reason,
+        recordedPausedAt: recorded[run.id] || null,
+      })
+    )
+      continue;
+    try {
+      await resumeRun(userId, run.id);
+      resumed.push(run.id);
+    } catch (error) {
+      console.error("attention_resume_failed", error);
+    }
+  }
+  if (resumed.length > 0) {
+    const first = (runs ?? []).find((run) => resumed.includes(run.id));
+    await logEvent(db, userId, {
+      event_type: "attention_handoff_resumed",
+      contact_id: first?.contact_id ?? null,
+      metadata: { attention_item_id: itemId, resumed_run_ids: resumed },
+    });
+  }
+  return resumed.length;
 }
 
 /* ------------------------------- leitura ------------------------------- */

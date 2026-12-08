@@ -105,7 +105,12 @@ function ReviewList({
 }) {
   const queryClient = useQueryClient();
   const adopt = useServerFn(adoptLegacyRunFn);
-  const [stageId, setStageId] = useState<string | null>(null);
+  // Já vem na etapa de cotação enviada (ou na primeira do funil); pode ser trocada.
+  const [stageId, setStageId] = useState<string | null>(
+    () =>
+      (stages.find((stage) => /cota[cç][aã]o\s+enviada/i.test(stage.name)) ?? stages[0])?.id ??
+      null,
+  );
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [done, setDone] = useState<Record<string, string>>({});

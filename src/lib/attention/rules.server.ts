@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 import { formatDateTime } from "@/lib/domain/datetime";
+import { objectionHold, readyToCloseBlocks } from "./handoff-rules";
 import type { AttentionCandidate, AttentionPriority, ScoreFactor } from "./types";
 
 type Client = SupabaseClient<Database>;
@@ -122,6 +123,43 @@ function build(input: {
     blocks_automation: input.blocks_automation ?? false,
     metadata: input.metadata ?? {},
   };
+}
+
+/** Última mensagem recebida e enviada de cada cliente (todas as conversas dele). */
+async function loadLastMessageTimes(
+  db: Client,
+  conversations: { id: string; contact_id: string | null }[],
+  contactIds: string[],
+): Promise<Map<string, { inbound: string | null; outbound: string | null }>> {
+  const wanted = new Set(contactIds);
+  const result = new Map<string, { inbound: string | null; outbound: string | null }>();
+  const targets = conversations.filter((item) => item.contact_id && wanted.has(item.contact_id));
+  const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
+  for (let index = 0; index < targets.length; index += 10) {
+    await Promise.all(
+      targets.slice(index, index + 10).map(async (conversation) => {
+        const read = async (direction: "inbound" | "outbound") => {
+          const { data, error } = await db
+            .from("messages")
+            .select("sent_at")
+            .eq("conversation_id", conversation.id)
+            .eq("direction", direction)
+            .order("sent_at", { ascending: false })
+            .limit(1);
+          if (error) throw new Error(error.message);
+          return data?.[0]?.sent_at ? new Date(data[0].sent_at).toISOString() : null;
+        };
+        const [inbound, outbound] = await Promise.all([read("inbound"), read("outbound")]);
+        const contactId = conversation.contact_id as string;
+        const current = result.get(contactId) ?? { inbound: null, outbound: null };
+        result.set(contactId, {
+          inbound: later(current.inbound, inbound),
+          outbound: later(current.outbound, outbound),
+        });
+      }),
+    );
+  }
+  return result;
 }
 
 /**
@@ -350,8 +388,22 @@ export async function detectAttention(
     }
   }
 
+  // Última mensagem de cada lado, lida direto da conversa do cliente: a amostra
+  // geral de mensagens é dominada por conversas pessoais e não serve para isto.
+  const handoffMemories = (memoryResult.data ?? []).filter(
+    (memory) =>
+      memory.customer_intent === "ready_to_close" ||
+      (Array.isArray(memory.main_objections) && memory.main_objections.length > 0),
+  );
+  const lastByContact = await loadLastMessageTimes(
+    db,
+    conversationsResult.data ?? [],
+    handoffMemories.map((memory) => memory.contact_id),
+  );
+
   for (const memory of memoryResult.data ?? []) {
     const name = contactName.get(memory.contact_id) ?? "Cliente";
+    const last = lastByContact.get(memory.contact_id) ?? { inbound: null, outbound: null };
     const opportunity = opportunityByContact.get(memory.contact_id) ?? null;
     const value = opportunity ? Number(opportunity.estimated_value ?? 0) : null;
     const conversationId = conversationByContact.get(memory.contact_id) ?? null;
@@ -373,7 +425,10 @@ export async function detectAttention(
           suggested_action: "Enviar o fechamento (proposta/documentos) hoje mesmo.",
           suggested_action_kind: "review_proposal",
           bucket: "now",
-          blocks_automation: true,
+          blocks_automation: readyToCloseBlocks({
+            lastInboundAt: last.inbound,
+            lastOutboundAt: last.outbound,
+          }),
           factors: [
             { label: "Intenção de compra declarada", points: 12 },
             valueFactor(value),
@@ -402,8 +457,19 @@ export async function detectAttention(
     }
 
     const objections = Array.isArray(memory.main_objections) ? memory.main_objections : [];
-    const openObjection = objections[0] as { value?: string } | undefined;
-    if (openObjection?.value) {
+    const openObjection = objections[0] as { value?: string; at?: string } | undefined;
+    // A objeção mais recente decide: respondida some; antiga fica visível sem travar.
+    const latestObjectionAt = (objections as { at?: string }[])
+      .map((item) => item?.at ?? null)
+      .filter((value): value is string => Boolean(value))
+      .sort()
+      .at(-1);
+    const hold = objectionHold({
+      objectionAt: latestObjectionAt ?? memory.updated_at,
+      lastOutboundAt: last.outbound,
+      now,
+    });
+    if (openObjection?.value && hold !== "none") {
       candidates.push(
         build({
           ...shared,
@@ -414,8 +480,8 @@ export async function detectAttention(
           reason: `Prioridade alta porque existe uma objeção aberta de ${name} que automação genérica não resolve.`,
           suggested_action: "Tratar a objeção pessoalmente antes de qualquer novo follow-up.",
           suggested_action_kind: "reply_now",
-          bucket: "today",
-          blocks_automation: true,
+          bucket: hold === "blocking" ? "today" : "waiting",
+          blocks_automation: hold === "blocking",
           factors: [valueFactor(value)],
         }),
       );
