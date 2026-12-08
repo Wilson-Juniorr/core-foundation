@@ -118,12 +118,31 @@ export function dailyOperation(input: {
               : "Resolver bloqueio",
         }),
       );
+    } else if (
+      signal?.followup_status === "active" &&
+      !operational &&
+      signal.other_followup?.status === "active" &&
+      signal.other_followup.next_at &&
+      Number.isFinite(new Date(signal.other_followup.next_at).getTime())
+    ) {
+      // Etapas fixas ou inteligente rodando com data marcada: é automático, não pendência.
+      const at = new Date(signal.other_followup.next_at);
+      const late = at < input.now;
+      const r = row({
+        situation: `Em acompanhamento · ${signal.other_followup.flow_name}`,
+        objective: "Próximo contato",
+        at: at.toISOString(),
+        responsible: "Acompanhamento automático",
+        reason: "Segue as etapas e o horário permitido deste fluxo.",
+        overdue: late,
+      });
+      if (late || spDay(at) === spDay(input.now)) queues.today.push(r);
+      else queues.automatic.push(r);
     } else if (signal?.followup_status === "active" && !operational) {
       queues.needsYou.push(
         row({
           situation: "Próximo contato não confirmado",
-          reason:
-            "Acompanhamento anterior: confira a próxima ação. A adoção da política atual continua indisponível.",
+          reason: "Este acompanhamento está ativo, mas sem data marcada. Confira a ficha.",
         }),
       );
     }

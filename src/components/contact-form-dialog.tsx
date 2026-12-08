@@ -31,7 +31,7 @@ import { duplicateContactsQuery } from "@/lib/crm.queries";
 import type { Contact } from "@/lib/crm.types";
 import { activateFollowupFn } from "@/lib/followup.functions";
 import { activatableFlowsQuery, followupKeys } from "@/lib/followup.queries";
-import { buildActivationOptions } from "@/lib/followup/activation";
+import { buildActivationOptions, defaultQuoteTitle } from "@/lib/followup/activation";
 import { smartKeys } from "@/lib/smart.queries";
 import { formatPhone, isSendablePhone } from "@/lib/domain/phone";
 
@@ -152,8 +152,16 @@ export function ContactFormDialog({
         },
       });
 
+      const chosenFlow = flowOptions.find((option) => option.id === flowId) ?? null;
+      // Pós-cotação sem cotação criada no cadastro: a cotação nasce junto com a ativação.
+      const quoteTitle =
+        chosenFlow?.route === "post_quote"
+          ? values.opportunity_title.trim().length >= 2
+            ? values.opportunity_title.trim().slice(0, 120)
+            : defaultQuoteTitle(saved.contact.name)
+          : null;
       if (
-        saved.opportunity !== "failed" &&
+        (saved.opportunity !== "failed" || quoteTitle !== null) &&
         flowId !== NO_FLOW &&
         isSendablePhone(saved.contact.phone)
       ) {
@@ -165,6 +173,7 @@ export function ContactFormDialog({
               contactId: saved.contact.id,
               conversationId: null,
               opportunityId: null,
+              newOpportunityTitle: quoteTitle,
               replaceClassic: false,
               contextNote: null,
             },
@@ -427,10 +436,10 @@ export function ContactFormDialog({
                   Informe o telefone com DDD para o acompanhamento poder ser ativado.
                 </p>
               ) : selectedFlowOption?.blockedReason ? (
-                <p className="text-xs text-destructive">
-                  {selectedFlowOption.route === "post_quote"
-                    ? "O pós-cotação acompanha uma cotação: ligue “Criar oportunidade” acima."
-                    : selectedFlowOption.blockedReason}
+                <p className="text-xs text-destructive">{selectedFlowOption.blockedReason}</p>
+              ) : selectedFlowOption?.createsOpportunity ? (
+                <p className="text-xs text-muted-foreground">
+                  A cotação deste cliente é criada junto com a ativação. Nada é enviado ao salvar.
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">

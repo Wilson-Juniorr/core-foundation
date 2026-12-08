@@ -147,4 +147,24 @@ describe("daily operation is a read-only, non-overlapping view", () => {
     expect(q.today).toHaveLength(1);
     expect(q.automatic).toHaveLength(0);
   });
+  it("another flow running with a date is automatic work, not a pending item", () => {
+    const s = signal();
+    s.post_quote = null;
+    s.other_followup = {
+      flow_name: "Novo Lead",
+      status: "active",
+      next_at: "2026-12-09T13:00:00Z",
+    };
+    const queues = project(s);
+    expect(queues.needsYou).toHaveLength(0);
+    const [listed] = [...queues.today, ...queues.automatic];
+    expect(listed?.situation).toBe("Em acompanhamento · Novo Lead");
+    expect(listed?.responsible).toBe("Acompanhamento automático");
+  });
+  it("another flow running without a date still asks for a look", () => {
+    const s = signal();
+    s.post_quote = null;
+    s.other_followup = { flow_name: "Novo Lead", status: "active", next_at: null };
+    expect(project(s).needsYou).toHaveLength(1);
+  });
 });
