@@ -1,15 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  ArrowLeft,
-  CalendarClock,
-  ChevronDown,
-  Ellipsis,
-  MessageSquare,
-  Pencil,
-  Plus,
-} from "lucide-react";
+import { ArrowLeft, CalendarClock, ChevronDown, Ellipsis, Pencil, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -50,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ConversationHistory } from "@/components/whatsapp/conversation-history";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setContactArchived, updateOpportunity } from "@/lib/crm.functions";
 import { contactDetailQuery } from "@/lib/crm.queries";
@@ -172,16 +165,6 @@ function ContactDetailPage() {
     <AppShell
       title={contact.name}
       description={formatPhone(contact.phone) || contact.email || "Sem contato registrado"}
-      actions={
-        conversationId ? (
-          <Button asChild>
-            <Link to="/conversas" search={{ conversa: conversationId }}>
-              <MessageSquare className="size-4" aria-hidden />
-              Conversa
-            </Link>
-          </Button>
-        ) : null
-      }
     >
       <div className="mx-auto max-w-6xl space-y-5">
         <Link
@@ -454,17 +437,13 @@ function ContactDetailPage() {
               </CardHeader>
               <CardContent>
                 {conversationId ? (
-                  <Button asChild variant="outline" size="sm">
-                    <Link to="/conversas" search={{ conversa: conversationId }}>
-                      Abrir mensagens e mídias
-                    </Link>
-                  </Button>
+                  <ConversationHistory conversationId={conversationId} />
                 ) : (
                   <p className="text-sm text-muted-foreground">
                     {conversation.isPending
                       ? "Consultando conversa…"
                       : conversation.isError
-                        ? "Não foi possível verificar o vínculo. Tente novamente em Conversas."
+                        ? "Não foi possível verificar o vínculo. Recarregue a página para tentar novamente."
                         : "Nenhuma conversa está vinculada. Para o pós-cotação, tente recuperar o histórico em Acompanhamento. No pós-venda, você pode registrar os dados confirmados na ficha."}
                   </p>
                 )}

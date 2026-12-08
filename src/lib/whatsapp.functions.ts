@@ -4,12 +4,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   contactIdSchema,
   conversationIdSchema,
-  linkContactSchema,
   listConversationsSchema,
-  olderMessagesSchema,
   provisionInstanceSchema,
-  sendMediaSchema,
-  sendTextSchema,
   syncSchema,
   whatsappSettingsSchema,
 } from "./whatsapp.schemas";
@@ -123,59 +119,6 @@ export const getConversation = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<ConversationDetail> => {
     const { loadConversationDetail } = await import("./whatsapp/service.server");
     return loadConversationDetail(context.supabase, data.conversationId);
-  });
-
-export const listOlderMessages = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => olderMessagesSchema.parse(input))
-  .handler(async ({ data, context }) => {
-    const { loadOlderMessages } = await import("./whatsapp/service.server");
-    return loadOlderMessages(context.supabase, data.conversationId, data.before);
-  });
-
-export const markConversationRead = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => conversationIdSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: true }> => {
-    // "Lida no nosso sistema" — não emite read receipt no WhatsApp.
-    const { error } = await context.supabase
-      .from("conversations")
-      .update({ unread_count: 0 })
-      .eq("id", data.conversationId);
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });
-
-export const sendWhatsAppText = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => sendTextSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ messageId: string }> => {
-    const { sendText } = await import("./whatsapp/service.server");
-    return sendText(context.userId, data);
-  });
-
-export const sendWhatsAppMedia = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => sendMediaSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ messageId: string }> => {
-    const { sendMedia } = await import("./whatsapp/service.server");
-    return sendMedia(context.userId, data);
-  });
-
-export const linkConversationContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => linkContactSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: true }> => {
-    const { linkContact } = await import("./whatsapp/service.server");
-    return linkContact(context.supabase, context.userId, data);
-  });
-
-export const unlinkConversationContact = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => conversationIdSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ ok: true }> => {
-    const { unlinkContact } = await import("./whatsapp/service.server");
-    return unlinkContact(context.supabase, context.userId, data.conversationId);
   });
 
 export const getContactConversation = createServerFn({ method: "GET" })

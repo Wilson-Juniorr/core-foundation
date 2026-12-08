@@ -5,7 +5,6 @@ import type {
   AnalyticsExportDataset,
   AnalyticsPeriod,
   AnalyticsReport,
-  OperationalHealth,
 } from "@/lib/analytics/types";
 
 export const getAnalytics = createServerFn({ method: "POST" })
@@ -14,13 +13,6 @@ export const getAnalytics = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<AnalyticsReport> => {
     const { getAnalyticsReport } = await import("@/lib/analytics/report.server");
     return getAnalyticsReport(context.supabase, data);
-  });
-
-export const getOperationalHealth = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<OperationalHealth> => {
-    const { getHealth } = await import("@/lib/analytics/report.server");
-    return getHealth(context.supabase);
   });
 
 export const exportAnalyticsCsv = createServerFn({ method: "POST" })

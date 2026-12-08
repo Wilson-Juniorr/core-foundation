@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ClipboardCheck, Copy, MessageSquare } from "lucide-react";
+import { ClipboardCheck, Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -181,14 +180,6 @@ function PostSaleEntry({
             <Button size="sm" variant="outline" onClick={copyDraft}>
               <Copy aria-hidden />
               Copiar rascunho
-            </Button>
-          )}
-          {conversationId && (
-            <Button size="sm" variant="ghost" asChild>
-              <Link to="/conversas" search={{ conversa: conversationId }}>
-                <MessageSquare aria-hidden />
-                Abrir conversa
-              </Link>
             </Button>
           )}
         </div>

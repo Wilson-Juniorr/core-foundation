@@ -11,7 +11,6 @@ import {
   runIdSchema,
   scheduleMessageSchema,
   scheduledActionIdSchema,
-  startFlowSchema,
   uploadFollowupMediaSchema,
   userSettingsSchema,
 } from "./followup.schemas";
@@ -86,14 +85,6 @@ export const previewFollowupFlow = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<StartFlowPreview> => {
     const { previewFlow } = await import("./followup/engine.server");
     return previewFlow(context.userId, data.flowId);
-  });
-
-export const startFollowupFlow = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => startFlowSchema.parse(input))
-  .handler(async ({ data, context }): Promise<{ runId: string; existing: boolean }> => {
-    const { startFlow } = await import("./followup/engine.server");
-    return startFlow(context.userId, data);
   });
 
 /** Fluxos ativos de todos os tipos para a entrada comum "Ativar acompanhamento". */
@@ -278,11 +269,4 @@ export const saveUserSettings = createServerFn({ method: "POST" })
       },
     });
     return data;
-  });
-
-export const reevaluateFollowupsAfterReconnect = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<{ rescheduled: number }> => {
-    const { reevaluateAfterReconnect } = await import("./followup/engine.server");
-    return reevaluateAfterReconnect(context.userId);
   });

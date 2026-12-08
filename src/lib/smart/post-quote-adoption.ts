@@ -134,7 +134,7 @@ const MESSAGES: Record<string, string> = {
   opt_out: "O cliente pediu para não receber mensagens ou está com a automação desligada.",
   archived: "O cliente está arquivado.",
   uncertain_send:
-    "Há um envio em andamento ou sem confirmação. Resolva na conversa antes de trocar.",
+    "Há um envio em andamento ou sem confirmação. Resolva na ficha do cliente antes de trocar.",
   cycle_full: "Este cliente já recebeu os oito contatos do ciclo.",
   opportunity: "Escolha a cotação aberta deste cliente ou a etapa onde ela será criada.",
 };

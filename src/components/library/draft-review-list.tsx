@@ -143,7 +143,7 @@ export function DraftReviewList({ status }: { status: DraftStatus | null }) {
     return (
       <EmptyState
         title="Nenhuma mensagem aqui"
-        description="Gere mensagens a partir da página do cliente ou da Central de Conversas."
+        description="Gere mensagens a partir da ficha do cliente."
       />
     );
   }

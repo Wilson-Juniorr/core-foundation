@@ -43,22 +43,16 @@ function initials(name: string) {
 
 function QueueRow({ row, queue }: { row: DailyRow; queue: keyof DailyQueues }) {
   const primary = queue === "needsYou";
-  const link =
-    row.action === "Responder cliente" && row.conversationId ? (
-      <Link to="/conversas" search={{ conversa: row.conversationId }}>
-        {row.action}
-        <ArrowRight aria-hidden className="size-4" />
-      </Link>
-    ) : (
-      <Link
-        to="/clientes/$contactId"
-        params={{ contactId: row.contactId }}
-        search={{ aba: row.action === "Abrir tarefa" ? "resumo" : "acompanhamento" }}
-      >
-        {row.action}
-        <ArrowRight aria-hidden className="size-4" />
-      </Link>
-    );
+  const link = (
+    <Link
+      to="/clientes/$contactId"
+      params={{ contactId: row.contactId }}
+      search={{ aba: row.action === "Abrir tarefa" ? "resumo" : "acompanhamento" }}
+    >
+      {row.action}
+      <ArrowRight aria-hidden className="size-4" />
+    </Link>
+  );
 
   return (
     <li className="grid min-w-0 gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(12rem,0.8fr)_auto] lg:items-center">

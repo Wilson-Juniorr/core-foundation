@@ -4,7 +4,6 @@ import type { Database } from "@/integrations/supabase/types";
 import { logEvent } from "@/lib/crm.server";
 import { detectAttention } from "./rules.server";
 import type {
-  AttentionCandidate,
   AttentionCounts,
   AttentionItem,
   AttentionStatus,

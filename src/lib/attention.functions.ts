@@ -72,17 +72,3 @@ export const getOperationalDashboard = createServerFn({ method: "POST" })
     await syncAttention(context.supabase, context.userId);
     return operationalDashboard(context.supabase, context.userId);
   });
-
-export const setHandoffPolicy = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { pauseAutomation: boolean }) => input)
-  .handler(async ({ data, context }): Promise<{ ok: true }> => {
-    const { error } = await context.supabase
-      .from("user_settings")
-      .upsert(
-        { user_id: context.userId, pause_automation_on_handoff: data.pauseAutomation },
-        { onConflict: "user_id" },
-      );
-    if (error) throw new Error(error.message);
-    return { ok: true };
-  });

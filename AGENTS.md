@@ -45,16 +45,18 @@
 - Accepted post-quote contacts advance transactionally; uncertain attempts stay blocked until a durable message receipt confirms acceptance.
 - Post-quote CRM next-action fields are separate from manual tasks; run changes synchronize them with a database trigger.
 - Integration tests use isolated PGlite and fake providers; this dependency must never enter application imports.
-- Post-quote opportunity selection uses a pure tested selector: only open quotes qualify, a single quote defaults automatically, and multiple quotes require explicit choice to avoid activating the wrong deal.
-- Daily operation is a read-only projection of existing batched queries on the preserved dashboard route; it must never schedule, send, reconcile or mutate a run, so navigation cannot bypass operational guards.
-- Conversation follow-up composes the existing activation, handoff and approval controls on desktop and mobile; do not introduce parallel control paths, because the same service guards must remain authoritative.
+- Post-quote opportunity selection is a pure tested selector: only open quotes; one defaults, several require explicit choice.
+- Daily operation is a read-only projection of batched queries; it never schedules, sends or mutates a run.
+- Follow-up UI composes the existing activation, handoff and approval controls; no parallel control paths.
 - Follow-up activation has one entry ("Ativar acompanhamento"; rules in `src/lib/followup/activation.ts`, tested): the server routes by persisted `kind` + `followup_flows.policy_key`, never the flow name, to the owning engine. Activation never sends, recency never gates enrollment, a live non-classic cycle is a named conflict that is never auto-replaced, only a live classic run may be replaced (by any flow) after explicit confirmation, and post-quote with no open quote creates it in the activation — so every active flow can be enrolled without bypassing guards.
 - Vague date phrases ("mais pra frente", "mês que vem"…) create a wait only via `isVagueReturnRequest` in `src/lib/smart/rules.ts` (tested): a return cue in the same sentence or the phrase as the whole answer, capped by `VAGUE_WINDOW_MAX_DAYS`; otherwise it is conversation context, so a remark about another subject never freezes the cadence.
 - Legacy smart runs move to post-quote only through `adopt_legacy_post_quote_run` (row locks on the run and all its actions, CAS on `updated_at` and delivered count) called by `adoptLegacyRunToPostQuote`, one run per explicit confirmation; runs older than `LEGACY_ADOPTION_MIN_STARTED`, manual pauses, opt-outs and unresolved transports are refused untouched. The `activatePostQuote` legacy path stays fail-closed.
 - Several flows may carry the same `policy_key`; activation lists one per policy (`onePerPolicy`) and post-quote always runs on the newest (dedicated, text-only) flow, so a duplicate can never route a client to the generic agent.
 - A customer wait shown to the consultant comes from `loadCustomerWaitSource`; dismissing it goes through `reviewCustomerWait`, which re-plans with the shared planner and never sends.
-- Activation and return read consecutive inbound messages through `loadCustomerBurstText`, preserving extracted media evidence and failing closed on incomplete bursts; this prevents a final acknowledgement from hiding an earlier unanswered question.
+- Activation and return read consecutive inbound messages through `loadCustomerBurstText` (fails closed on incomplete bursts), so a final acknowledgement never hides an earlier question.
 - Post-quote return dates use the shared scheduling helper and intersect the consultant and flow windows; AI decides eligibility, not arbitrary extra days on top of the persisted cadence.
 - Phone lookups go through `phoneVariants` (`src/lib/domain/phone.ts`, tested): WhatsApp drops the Brazilian ninth digit and an exact match splits one client into two conversations.
 - Server `fetch` never uses `redirect: "error"` (the hosted runtime rejects it; media reads failed silently); use `"manual"`. Unfetched media is retried once.
 - Adopting a legacy run enqueues the history analysis, so the first contact never runs on an empty memory.
+- No conversations screen or in-app manual send: `/conversas` redirects to `/dashboard`, links open the client record (read-only `ConversationHistory`). Webhook ingestion and media extraction stay; the agent depends on them.
+- `DialogContent`/`AlertDialogContent` own overflow (one `minmax(0,1fr)` column, max height, scroll); never override with fixed widths.

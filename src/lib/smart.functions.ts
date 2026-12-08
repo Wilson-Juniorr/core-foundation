@@ -7,7 +7,6 @@ import {
   smartActionDecisionSchema,
   smartFlowIdSchema,
   smartFlowInputSchema,
-  startSmartFlowSchema,
 } from "./smart.schemas";
 import type { ConversationSmartView, SmartFlowSummary } from "./smart/types";
 
@@ -32,44 +31,6 @@ export const saveSmartFlowFn = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     const { saveSmartFlow } = await import("./smart/flows.server");
     return saveSmartFlow(context.supabase, context.userId, data);
-  });
-
-export const setSmartFlowActiveFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(smartFlowIdSchema.parse)
-  .handler(async ({ context, data }) => {
-    const { setSmartFlowActive } = await import("./smart/flows.server");
-    const { getSmartFlow } = await import("./smart/view.server");
-    const current = await getSmartFlow(context.supabase, context.userId, data.flowId);
-    await setSmartFlowActive(
-      context.supabase,
-      context.userId,
-      data.flowId,
-      !(current?.is_active ?? false),
-    );
-    return { ok: true };
-  });
-
-export const startSmartFlowFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(startSmartFlowSchema.parse)
-  .handler(async ({ context, data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { startSmartFlow } = await import("./smart/engine.server");
-
-    let conversationId = data.conversationId ?? null;
-    if (!conversationId) {
-      const { ensureConversationForContact } = await import("@/lib/whatsapp/link.server");
-      const resolution = await ensureConversationForContact(context.userId, data.contactId);
-      conversationId = resolution.conversationId;
-    }
-
-    return startSmartFlow(supabaseAdmin, context.userId, {
-      flowId: data.flowId,
-      contactId: data.contactId,
-      conversationId,
-      opportunityId: data.opportunityId ?? null,
-    });
   });
 
 export const getConversationSmart = createServerFn({ method: "GET" })

@@ -26,7 +26,7 @@ const APP_URL = "https://engage-flow-89.lovable.app";
 const MAX_ATTEMPTS = 3;
 
 function clientLink(contactId: string | null): string {
-  return contactId ? `${APP_URL}/clientes/${contactId}` : `${APP_URL}/conversas`;
+  return contactId ? `${APP_URL}/clientes/${contactId}` : `${APP_URL}/dashboard`;
 }
 
 export async function queueOwnerAlert(

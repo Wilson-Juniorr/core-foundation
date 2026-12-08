@@ -1,3 +1,14 @@
+# Revisão total do sistema — plano aprovado em 08/12
+
+- [x] Janela "Novo cliente" cortada: reproduzida (42px em 916px, 115px e topo cortado em 375px) e corrigida na base de todas as janelas
+- [x] Tela de Conversas retirada: endereço antigo leva a Hoje, atalhos abrem a ficha, histórico somente leitura na ficha, envio manual e funções sem uso removidos; recebimento de mensagens intacto
+- [ ] Varredura de todas as telas e janelas em 375/916/1440
+- [ ] Cliques reais com cliente de teste (cadastro, ativação de cada tipo de fluxo, pausa, retomada, encerramento), sem modo de teste global
+- [ ] Banco: segurança, desempenho, dados presos
+- [ ] Peso por tela
+- [ ] Agendamentos apontando para o publicado
+- [ ] Relatório em docs/verification/full-review.md
+
 # Auditoria integral solicitada em 07/12 — sem homologação de produção
 
 - [x] Consultar os oito ciclos Smart mais recentes em modo somente leitura: todos sem política pós-cotação e sem mensagem futura agendada; não confundir próxima análise com próximo envio

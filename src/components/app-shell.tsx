@@ -10,7 +10,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  MessagesSquare,
   Repeat,
   Settings,
   ShieldCheck,
@@ -79,7 +78,6 @@ function OperationBanner() {
 
 const DAILY_ITEMS = [
   { to: "/dashboard", label: "Hoje", icon: LayoutDashboard },
-  { to: "/conversas", label: "Conversas", icon: MessagesSquare },
   { to: "/clientes", label: "Clientes", icon: Users },
 ] as const;
 

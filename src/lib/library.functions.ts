@@ -56,21 +56,6 @@ export const deleteContentAsset = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const getAssetPreviewUrl = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { assetId: string }) => input)
-  .handler(async ({ data, context }): Promise<{ url: string | null }> => {
-    const { signedAssetUrl } = await import("@/lib/library/assets.server");
-    const { data: asset, error } = await context.supabase
-      .from("content_assets")
-      .select("storage_reference")
-      .eq("id", data.assetId)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!asset?.storage_reference) return { url: null };
-    return { url: await signedAssetUrl(asset.storage_reference) };
-  });
-
 export const listMessageStrategies = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<MessageStrategy[]> => {

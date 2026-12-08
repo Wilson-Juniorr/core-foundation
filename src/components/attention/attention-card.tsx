@@ -1,16 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  CalendarClock,
-  Check,
-  Info,
-  Loader2,
-  MessagesSquare,
-  Sparkles,
-  Repeat,
-  X,
-} from "lucide-react";
+import { CalendarClock, Check, Info, Loader2, Sparkles, Repeat, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -161,18 +152,13 @@ export function AttentionCard({ item }: { item: AttentionItem }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {item.conversation_id ? (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/conversas" search={{ conversa: item.conversation_id }}>
-                <MessagesSquare className="size-4" />
-                Abrir conversa
-              </Link>
-            </Button>
-          ) : null}
-
           {item.contact_id ? (
             <Button asChild variant="outline" size="sm">
-              <Link to="/clientes/$contactId" params={{ contactId: item.contact_id }}>
+              <Link
+                to="/clientes/$contactId"
+                params={{ contactId: item.contact_id }}
+                search={{ aba: "acompanhamento" }}
+              >
                 Ver cliente
               </Link>
             </Button>

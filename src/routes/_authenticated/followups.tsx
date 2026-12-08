@@ -161,7 +161,7 @@ function RunList({ status }: { status: "active" | "paused" | "history" }) {
         description={
           status === "history"
             ? "Follow-ups encerrados aparecem nesta lista."
-            : "Inicie um follow-up na página do cliente ou na conversa."
+            : "Ative o acompanhamento na ficha do cliente."
         }
       />
     );
@@ -409,7 +409,7 @@ function ScheduledTab() {
       {(scheduled.data ?? []).length === 0 ? (
         <EmptyState
           title="Sem mensagens agendadas"
-          description="Agende mensagens pontuais direto na conversa do cliente."
+          description="Agende mensagens pontuais na ficha do cliente, em Acompanhamento."
         />
       ) : (
         <ul className="space-y-2">

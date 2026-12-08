@@ -27,7 +27,7 @@ export async function retryFailedMessage(
     throw new Error("Só é possível reenviar mensagens que falharam.");
   if (message.message_type !== "text" || !message.text_content) {
     throw new Error(
-      "Só é possível reenviar mensagens de texto. Envie o arquivo novamente na conversa.",
+      "Só é possível reenviar mensagens de texto. Envie o arquivo novamente pelo seu WhatsApp.",
     );
   }
 

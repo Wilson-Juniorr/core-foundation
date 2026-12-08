@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
 import type { StrategyInput } from "./api-types";
-import type { ContentAssetType, MessageStrategy, StrategyAutonomy } from "./types";
+import type { ContentAssetType, MessageStrategy } from "./types";
 
 export type { StrategyInput };
 
