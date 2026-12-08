@@ -33,3 +33,19 @@ de WhatsApp foi enviada; o único cliente alterado foi o cliente de teste criado
 ## Verificações
 
 471 testes (33 arquivos), tipos e build OK; lint dos arquivos alterados sem erros.
+
+## 08/12 — Nove clientes de dezembro no ritmo do pós-cotação
+
+Causas encontradas (todas reproduzidas nos dados reais antes da correção):
+
+1. Nenhum cliente real estava no ritmo desenhado: os nove ciclos de dezembro tinham `policy_key` vazio (ativados pela versão publicada antiga).
+2. Objeção já respondida virava pendência "Objeção precisa de você", que pausava o cliente sem prazo (Fernando e Rafaela pausados às 10:48 de 08/12). 21 das 33 pendências desse tipo já tinham resposta do consultor; 11 eram de mais de sete dias.
+3. A pressão contava mensagem por mensagem: a própria cotação (texto + PDFs + áudio) estourava o limite e empurrava a análise três dias além da data mostrada (quatro clientes: análise em 11/12 com contato "09/12 10:00").
+4. A releitura do histórico carimbava a data de hoje numa objeção antiga e a versão anterior pausava o pós-cotação como "pausado por você" (Carla).
+5. Data de nascimento do Fernando gravada como data de retorno (registro antigo; leitura já corrigida).
+
+Correções: `src/lib/attention/handoff-rules.ts`, `src/lib/smart/pressure.ts`, chave por objeção, retomada do que a pendência pausou, etapa pré-escolhida na troca. 485 testes passam.
+
+Estado conferido no banco após a troca (feita cliente a cliente pela tela Hoje): nove ciclos `post_quote_v1` ativos, cotação aberta em "Cotação enviada", próximo contato 09/12 10:00 (São Paulo), nenhuma pendência travando, nenhuma mensagem enviada. Ana Paula segue como contato 2 de 8.
+
+Não verificado: envio e recebimento real em 09/12 (primeiro envio do pós-cotação em produção) e a versão que os agendamentos executam depois deste salvamento.
