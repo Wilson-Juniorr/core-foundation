@@ -188,7 +188,7 @@ export function ActivateFollowupDialog({
 
         {result ? (
           <ActivationDone result={result} />
-        ) : context.isPending ? (
+        ) : context.isPending || (context.isFetching && !mutation.isPending) ? (
           <div role="status" aria-label="Carregando fluxos">
             <LoadingState rows={3} />
           </div>

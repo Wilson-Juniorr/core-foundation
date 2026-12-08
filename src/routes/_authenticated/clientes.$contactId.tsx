@@ -42,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { usePostQuoteView } from "@/components/smart/use-post-quote-view";
 import { ConversationHistory } from "@/components/whatsapp/conversation-history";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { setContactArchived, updateOpportunity } from "@/lib/crm.functions";
@@ -86,6 +87,7 @@ function ContactDetailPage() {
   const queryClient = useQueryClient();
   const detail = useQuery(contactDetailQuery(contactId));
   const conversation = useQuery(contactConversationQuery(contactId));
+  const postQuote = usePostQuoteView(contactId);
   const archive = useServerFn(setContactArchived);
   const update = useServerFn(updateOpportunity);
 
@@ -400,6 +402,22 @@ function ContactDetailPage() {
               <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
                 Reative o cliente em Dados para gerenciar os acompanhamentos.
               </p>
+            ) : postQuote.isPending ? (
+              <LoadingState rows={3} />
+            ) : !postQuote.data?.run ? (
+              // Sem pós-cotação neste cliente: a entrada comum vem primeiro e serve a todos os fluxos.
+              <>
+                <FollowupPanel
+                  contactId={contactId}
+                  conversationId={conversationId}
+                  contactPhone={contact.phone}
+                />
+                <SmartControlCard conversationId={conversationId} compact />
+                <AgentHandoffCard conversationId={conversationId} />
+                <ContactTools title="Gerar uma mensagem">
+                  <MessageGeneratorCard contactId={contactId} conversationId={conversationId} />
+                </ContactTools>
+              </>
             ) : (
               <>
                 <SmartControlCard conversationId={conversationId} compact />

@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ReadContactDialog } from "@/components/read-contact-dialog";
 import { createContact, updateContact } from "@/lib/crm.functions";
+import { formatDateTime } from "@/lib/domain/datetime";
 import { duplicateContactsQuery } from "@/lib/crm.queries";
 import type { Contact } from "@/lib/crm.types";
 import { activateFollowupFn } from "@/lib/followup.functions";
@@ -180,7 +181,7 @@ export function ContactFormDialog({
           });
           toast.success(
             activation.nextAt
-              ? `Acompanhamento ativado. ${activation.nextLabel}: ${new Date(activation.nextAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}.`
+              ? `Acompanhamento ativado. ${activation.nextLabel}: ${formatDateTime(activation.nextAt)}.`
               : "Acompanhamento ativado para o novo cliente.",
           );
         } catch (error) {

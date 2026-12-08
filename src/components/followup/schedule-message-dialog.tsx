@@ -15,19 +15,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { fromDateTimeInputValue, toDateTimeInputValue } from "@/lib/domain/datetime";
 import { scheduleMessage } from "@/lib/followup.functions";
 import { followupKeys } from "@/lib/followup.queries";
 
-/** datetime-local (hora local do navegador) -> ISO com offset. */
+/** O campo usa o horário de São Paulo, como o resto do sistema. */
 function toIsoWithOffset(localValue: string): string {
-  const date = new Date(localValue);
-  return date.toISOString();
+  return fromDateTimeInputValue(localValue) ?? "";
 }
 
 function defaultLocalValue(): string {
-  const date = new Date(Date.now() + 60 * 60 * 1000);
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return toDateTimeInputValue(new Date(Date.now() + 60 * 60 * 1000).toISOString());
 }
 
 export function ScheduleMessageDialog({

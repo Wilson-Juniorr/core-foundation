@@ -1,6 +1,7 @@
 import { ActivateFollowupDialog } from "@/components/followup/activate-followup-dialog";
+import { usePostQuoteView } from "./use-post-quote-view";
 import { useState, type ReactNode } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Pause, Play, CalendarClock, Plus, Square, Ellipsis } from "lucide-react";
 import { toast } from "sonner";
@@ -30,7 +31,6 @@ import {
 import {
   activatePostQuoteFn,
   controlPostQuoteFn,
-  postQuoteViewFn,
   resolvePostQuoteFn,
   reviewCustomerWaitFn,
 } from "@/lib/post-quote.functions";
@@ -58,17 +58,12 @@ export function PostQuotePanel({
   createOpportunityAction?: ReactNode;
 }) {
   const client = useQueryClient();
-  const view = useServerFn(postQuoteViewFn),
-    activate = useServerFn(activatePostQuoteFn),
+  const activate = useServerFn(activatePostQuoteFn),
     control = useServerFn(controlPostQuoteFn),
     resolve = useServerFn(resolvePostQuoteFn),
     reviewWaitCall = useServerFn(reviewCustomerWaitFn);
   const [evidence, setEvidence] = useState("");
-  const query = useQuery({
-    queryKey: ["post-quote", contactId],
-    queryFn: () => view({ data: { contactId } }),
-    refetchInterval: 30000,
-  });
+  const query = usePostQuoteView(contactId);
   const [opportunityId, setOpportunityId] = useState("");
   const [contextNote, setContextNote] = useState("");
   const [activating, setActivating] = useState(false);
