@@ -5,6 +5,8 @@ import { isSendablePhone } from "@/lib/domain/phone";
 import {
   activationRoute,
   buildActivationOptions,
+  liveRunConflictMessage,
+  liveRunLabel,
   onePerPolicy,
   type ActivatableFlow,
   type ActivationOption,
@@ -24,6 +26,7 @@ export class ActivationError extends Error {
 export type ActivationContext = {
   options: ActivationOption[];
   live: LiveRunSummary | null;
+  contactName: string;
   canContact: boolean;
   hasConversation: boolean;
   contactBlockedReason: string | null;
@@ -113,7 +116,7 @@ export async function loadActivationContext(
     await Promise.all([
       db
         .from("contacts")
-        .select("id, phone, is_archived")
+        .select("id, name, phone, is_archived")
         .eq("id", input.contactId)
         .eq("user_id", userId)
         .maybeSingle(),
@@ -173,6 +176,7 @@ export async function loadActivationContext(
       openOpportunityCount: openOpportunities.length,
     }),
     live,
+    contactName: contact.data.name,
     canContact,
     hasConversation,
     contactBlockedReason,
@@ -186,6 +190,7 @@ async function resolveOpportunity(
   userId: string,
   contactId: string,
   requested: string | null,
+  newTitle: string | null,
 ): Promise<string> {
   if (requested) return requested;
   const { data, error } = await db
@@ -198,11 +203,132 @@ async function resolveOpportunity(
   if (error) throw new Error(error.message);
   const rows = data ?? [];
   if (rows.length === 1 && rows[0]) return rows[0].id;
-  throw new ActivationError(
-    rows.length === 0
-      ? "O pós-cotação acompanha uma cotação: crie uma oportunidade aberta para este cliente."
-      : "Este cliente tem mais de uma oportunidade aberta. Escolha qual cotação acompanhar.",
-  );
+  if (rows.length > 1)
+    throw new ActivationError(
+      "Este cliente tem mais de uma oportunidade aberta. Escolha qual cotação acompanhar.",
+    );
+  if (!newTitle)
+    throw new ActivationError(
+      "O pós-cotação acompanha uma cotação: dê um nome à cotação para criá-la junto com a ativação.",
+    );
+  return createQuoteOpportunity(db, userId, contactId, newTitle);
+}
+
+/** Cliente sem cotação cadastrada: a oportunidade nasce aberta, na primeira etapa do funil. */
+async function createQuoteOpportunity(
+  db: Db,
+  userId: string,
+  contactId: string,
+  title: string,
+): Promise<string> {
+  // Nada é criado para quem não pode ser acompanhado.
+  const [{ data: contact }, { data: prefs }] = await Promise.all([
+    db
+      .from("contacts")
+      .select("is_archived")
+      .eq("id", contactId)
+      .eq("user_id", userId)
+      .maybeSingle(),
+    db
+      .from("contact_preferences")
+      .select("do_not_contact, automation_allowed, whatsapp_allowed")
+      .eq("contact_id", contactId)
+      .maybeSingle(),
+  ]);
+  if (!contact) throw new ActivationError("Cliente não encontrado.");
+  if (contact.is_archived)
+    throw new ActivationError("Cliente arquivado. Restaure o cadastro antes de ativar.");
+  if (prefs?.do_not_contact)
+    throw new ActivationError(
+      "Este cliente pediu para não ser contatado. Nenhum acompanhamento pode ser ativado.",
+    );
+  if (prefs && (!prefs.automation_allowed || !prefs.whatsapp_allowed))
+    throw new ActivationError(
+      "A automação ou o WhatsApp está desligado para este cliente. Religue nas preferências do cliente.",
+    );
+  const { data: stage, error: stageError } = await db
+    .from("pipeline_stages")
+    .select("id, name")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .order("position", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (stageError) throw new Error(stageError.message);
+  if (!stage)
+    throw new ActivationError(
+      "Seu funil não tem etapas ativas. Crie uma etapa em Funil para registrar a cotação.",
+    );
+  const { data: created, error } = await db
+    .from("opportunities")
+    .insert({
+      user_id: userId,
+      contact_id: contactId,
+      pipeline_stage_id: stage.id,
+      title,
+      status: "open",
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  const { logEvent } = await import("@/lib/crm.server");
+  await logEvent(db, userId, {
+    event_type: "opportunity_created",
+    contact_id: contactId,
+    opportunity_id: created.id,
+    metadata: { title, stage_name: stage.name, source: "followup_activation" },
+  });
+  return created.id;
+}
+
+/**
+ * Um fluxo de etapas fixas em andamento dá lugar ao acompanhamento inteligente ou
+ * ao pós-cotação só com confirmação explícita. Qualquer outro ciclo vivo é
+ * preservado e nomeado.
+ */
+async function replaceLiveClassic(
+  db: Db,
+  userId: string,
+  contactId: string,
+  targetFlowId: string,
+  confirmed: boolean,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("followup_runs")
+    .select("id, flow_id, policy_key, status, followup_flows!inner(name, kind)")
+    .eq("user_id", userId)
+    .eq("contact_id", contactId)
+    .in("status", ["active", "paused"]);
+  if (error) throw new Error(error.message);
+  const replaced: string[] = [];
+  for (const row of data ?? []) {
+    if (row.flow_id === targetFlowId) continue;
+    const flow = row.followup_flows as unknown as { name: string; kind: string };
+    if (flow.kind !== "classic" || row.policy_key !== null) continue;
+    const summary = {
+      flow_name: flow.name,
+      status: row.status,
+      kind: flow.kind,
+      policy_key: row.policy_key,
+    };
+    if (!confirmed) throw new ActivationError(liveRunConflictMessage(summary));
+    const { cancelRun } = await import("./engine.server");
+    await cancelRun(userId, row.id, "replaced");
+    replaced.push(liveRunLabel(summary));
+  }
+  return replaced.length ? replaced.join(", ") : null;
+}
+
+async function afterReplacing<T>(replaced: string | null, start: () => Promise<T>): Promise<T> {
+  try {
+    return await start();
+  } catch (error) {
+    if (!replaced) throw error;
+    const reason = error instanceof Error ? error.message : "falha ao ativar";
+    throw new ActivationError(
+      `${reason} Atenção: ${replaced} já foi encerrado; este cliente está sem acompanhamento até você ativar de novo.`,
+    );
+  }
 }
 
 /**
@@ -217,6 +343,7 @@ export async function activateFollowup(
     contactId: string;
     conversationId: string | null;
     opportunityId: string | null;
+    newOpportunityTitle?: string | null;
     replaceClassic: boolean;
     contextNote: string | null;
   },
@@ -255,13 +382,23 @@ export async function activateFollowup(
       const { ensureConversationForContact } = await import("@/lib/whatsapp/link.server");
       conversationId = (await ensureConversationForContact(userId, input.contactId)).conversationId;
     }
+    const replaced = await replaceLiveClassic(
+      db,
+      userId,
+      input.contactId,
+      flow.id,
+      input.replaceClassic,
+    );
     const { startSmartFlow } = await import("@/lib/smart/engine.server");
-    const result = await startSmartFlow(db, userId, {
-      flowId: flow.id,
-      contactId: input.contactId,
-      conversationId,
-      opportunityId: input.opportunityId,
-    });
+    const smartConversationId = conversationId;
+    const result = await afterReplacing(replaced, () =>
+      startSmartFlow(db, userId, {
+        flowId: flow.id,
+        contactId: input.contactId,
+        conversationId: smartConversationId,
+        opportunityId: input.opportunityId,
+      }),
+    );
     runId = result.runId;
     existing = result.existing ?? false;
   } else {
@@ -270,11 +407,21 @@ export async function activateFollowup(
       userId,
       input.contactId,
       input.opportunityId,
+      input.newOpportunityTitle?.trim() || null,
+    );
+    const replaced = await replaceLiveClassic(
+      db,
+      userId,
+      input.contactId,
+      flow.id,
+      input.replaceClassic,
     );
     const { activatePostQuote } = await import("@/lib/smart/post-quote-runtime.server");
-    const result = await activatePostQuote(db, userId, input.contactId, opportunityId, {
-      ...(input.contextNote ? { contextNote: input.contextNote } : {}),
-    });
+    const result = await afterReplacing(replaced, () =>
+      activatePostQuote(db, userId, input.contactId, opportunityId, {
+        ...(input.contextNote ? { contextNote: input.contextNote } : {}),
+      }),
+    );
     if (result.status !== "activated" && result.status !== "existing")
       throw new ActivationError("O ciclo mudou durante a ativação. Atualize a ficha e confira.");
     runId = result.runId;

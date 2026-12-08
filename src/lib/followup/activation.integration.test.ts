@@ -78,6 +78,7 @@ const activate = (
   extra: Partial<{
     conversationId: string | null;
     opportunityId: string | null;
+    newOpportunityTitle: string | null;
     replaceClassic: boolean;
   }> = {},
 ) =>
@@ -169,8 +170,79 @@ describe("Ativar acompanhamento: todos os tipos pela mesma entrada", () => {
     expect(state.send).not.toHaveBeenCalled();
   });
 
+  it("pós-cotação sem cotação cadastrada cria a cotação junto e arma o ciclo, sem enviar", async () => {
+    const stage = "20000000-0000-4000-8000-0000000000b1";
+    await fixture.pg.query(
+      "INSERT INTO pipeline_stages(id,user_id,name,position,is_active) VALUES ($1,$2,'Cotação enviada',1,true)",
+      [stage, user],
+    );
+    await inboundHoursAgo(20);
+    const result = await activate(pqFlow, { newOpportunityTitle: "Cotação — Teste" });
+    expect(result).toMatchObject({ route: "post_quote", existing: false });
+    const opps = (await fixture.pg.query("SELECT * FROM opportunities")).rows as Record<
+      string,
+      unknown
+    >[];
+    expect(opps).toHaveLength(1);
+    expect(opps[0]).toMatchObject({
+      title: "Cotação — Teste",
+      status: "open",
+      contact_id: contact,
+    });
+    const [run] = await liveRuns();
+    expect(run?.["opportunity_id"]).toBe(opps[0]?.["id"]);
+    expect(run?.["contacts_done"]).toBe(0);
+    expect(new Date(String(run?.["next_contact_at"])).getTime()).toBeGreaterThanOrEqual(
+      NOW.getTime() + 24 * 3_600_000,
+    );
+    // Repetir o clique não cria outra cotação nem outro ciclo.
+    const retry = await activate(pqFlow, { newOpportunityTitle: "Cotação — Teste" });
+    expect(retry).toMatchObject({ runId: result.runId, existing: true });
+    expect((await fixture.pg.query("SELECT id FROM opportunities")).rows).toHaveLength(1);
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it("opt-out: nenhuma cotação é criada e nada é ativado", async () => {
+    await fixture.pg.query(
+      "INSERT INTO pipeline_stages(id,user_id,name,position,is_active) VALUES ($1,$2,'Etapa',1,true)",
+      ["20000000-0000-4000-8000-0000000000b2", user],
+    );
+    await fixture.pg.query(
+      "INSERT INTO contact_preferences(contact_id,user_id,do_not_contact) VALUES ($1,$2,true)",
+      [contact, user],
+    );
+    await expect(activate(pqFlow, { newOpportunityTitle: "Cotação" })).rejects.toThrow(
+      "pediu para não ser contatado",
+    );
+    expect((await fixture.pg.query("SELECT id FROM opportunities")).rows).toHaveLength(0);
+    expect(await liveRuns()).toHaveLength(0);
+  });
+
+  it("etapas fixas em andamento: pós-cotação só entra com confirmação e encerra o anterior", async () => {
+    await addOpportunity();
+    const first = await activate(classicFlow);
+    await expect(activate(pqFlow)).rejects.toThrow("“Etapas” (em andamento)");
+    expect((await liveRuns()).map((run) => run["id"])).toEqual([first.runId]);
+    const result = await activate(pqFlow, { replaceClassic: true });
+    expect(result.route).toBe("post_quote");
+    const runs = await liveRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]?.["policy_key"]).toBe("post_quote_v1");
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it("etapas fixas em andamento: inteligente só entra com confirmação", async () => {
+    const first = await activate(classicFlow);
+    await expect(activate(smartFlow)).rejects.toThrow("“Etapas” (em andamento)");
+    expect((await liveRuns()).map((run) => run["id"])).toEqual([first.runId]);
+    const result = await activate(smartFlow, { replaceClassic: true });
+    expect(result.route).toBe("smart");
+    const runs = await liveRuns();
+    expect(runs.map((run) => run["flow_id"])).toEqual([smartFlow]);
+  });
+
   it("pós-cotação exige oportunidade: nenhuma ou várias explicam a correção", async () => {
-    await expect(activate(pqFlow)).rejects.toThrow("crie uma oportunidade aberta");
+    await expect(activate(pqFlow)).rejects.toThrow("dê um nome à cotação");
     await addOpportunity();
     await addOpportunity("20000000-0000-4000-8000-000000000009");
     await expect(activate(pqFlow)).rejects.toThrow("Escolha qual cotação");

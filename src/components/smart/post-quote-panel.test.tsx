@@ -8,6 +8,9 @@ vi.mock("@tanstack/react-query", () => ({
   useMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: vi.fn() }));
+vi.mock("@/components/followup/activate-followup-dialog", () => ({
+  ActivateFollowupDialog: () => null,
+}));
 vi.mock("@/lib/post-quote.functions", () => ({
   activatePostQuoteFn: vi.fn(),
   controlPostQuoteFn: vi.fn(),
@@ -30,16 +33,19 @@ function render(opportunities: (typeof openA)[]) {
 }
 
 describe("seleção da oportunidade do pós-cotação", () => {
-  it("explica a falta de oportunidade e oferece abrir o formulário", () => {
+  it("sem cotação cadastrada, a ativação continua disponível e cria a cotação junto", () => {
     const html = render([]);
+    expect(html).toContain("ainda não tem cotação cadastrada");
+    expect(html).toMatch(
+      /<button(?![^>]*\sdisabled="")[^>]*>(?:(?!<\/button>)[\s\S])*Ativar acompanhamento/,
+    );
     expect(html).toContain("Nova oportunidade");
-    expect(html).toContain("ainda não tem uma oportunidade");
-    expect(html).not.toContain("Ativar pós-cotação");
   });
 
   it("distingue uma ficha com oportunidades encerradas", () => {
     const html = render([{ ...openA, status: "won" }]);
     expect(html).toContain("fechadas ou arquivadas");
+    expect(html).toContain("Ativar acompanhamento");
     expect(html).toContain("Nova oportunidade");
   });
 

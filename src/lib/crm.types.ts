@@ -80,4 +80,6 @@ export type ContactSignal = {
   blocked_actions: number;
   last_inbound_at: string | null;
   post_quote: PostQuoteSignal | null;
+  /** Acompanhamento em andamento que não é pós-cotação (etapas fixas ou inteligente). */
+  other_followup: { flow_name: string; status: "active" | "paused"; next_at: string | null } | null;
 };

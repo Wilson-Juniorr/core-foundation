@@ -107,7 +107,7 @@ function LibraryPage() {
     >
       <div className="space-y-6">
         <Tabs defaultValue="materiais">
-          <TabsList>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1">
             <TabsTrigger value="materiais">Materiais</TabsTrigger>
             <TabsTrigger value="estrategias">Estratégias</TabsTrigger>
             <TabsTrigger value="aprovacao">Para aprovar</TabsTrigger>

@@ -1,3 +1,4 @@
+import { ActivateFollowupDialog } from "@/components/followup/activate-followup-dialog";
 import { useState, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -70,6 +71,7 @@ export function PostQuotePanel({
   });
   const [opportunityId, setOpportunityId] = useState("");
   const [contextNote, setContextNote] = useState("");
+  const [activating, setActivating] = useState(false);
   const [historyIssue, setHistoryIssue] = useState<{
     opportunityId: string;
     unavailable: boolean;
@@ -251,15 +253,33 @@ export function PostQuotePanel({
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
             {opportunities.length === 0
-              ? "Este cliente ainda não tem uma oportunidade. Cadastre a cotação para ativar o acompanhamento."
-              : "As oportunidades deste cliente estão fechadas ou arquivadas. A ativação exige uma oportunidade aberta para esta cotação."}
+              ? "Este cliente ainda não tem cotação cadastrada. Ao ativar, você dá um nome à cotação e ela é criada junto."
+              : "As oportunidades deste cliente estão fechadas ou arquivadas. Ao ativar, você registra a nova cotação junto."}
           </p>
-          {createOpportunityAction ?? (
-            <Button type="button" variant="outline" onClick={onCreateOpportunity}>
-              <Plus className="size-4" />
-              Nova oportunidade
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="min-h-11" onClick={() => setActivating(true)}>
+              <Play className="size-4" />
+              Ativar acompanhamento
             </Button>
-          )}
+            {createOpportunityAction ?? (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={onCreateOpportunity}
+              >
+                <Plus className="size-4" />
+                Nova oportunidade
+              </Button>
+            )}
+          </div>
+          <ActivateFollowupDialog
+            open={activating}
+            onOpenChange={setActivating}
+            contactId={contactId}
+            conversationId={null}
+            preferRoute="post_quote"
+          />
         </div>
       )}
       {!query.isPending && !query.isError && !live && openOpportunities.length > 0 && (

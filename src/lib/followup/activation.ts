@@ -48,10 +48,20 @@ export type ActivationOption = {
   alreadyActive: boolean;
   /** Bloqueado pelo ciclo vivo deste cliente (mensagem completa em liveRunConflictMessage). */
   blockedByLive: boolean;
-  /** Só fluxos clássicos podem ser substituídos, e só com confirmação explícita. */
+  /** Só um fluxo de etapas fixas em andamento pode ser encerrado, e só com confirmação explícita. */
   replacesClassic: LiveRunSummary | null;
   needsOpportunity: boolean;
+  /** Pós-cotação sem cotação cadastrada: ela é criada junto com a ativação. */
+  createsOpportunity: boolean;
 };
+
+export const QUOTE_TITLE_MIN = 2;
+export const QUOTE_TITLE_MAX = 120;
+
+export function defaultQuoteTitle(contactName: string | null | undefined): string {
+  const name = (contactName ?? "").trim();
+  return (name ? `Cotação — ${name}` : "Cotação").slice(0, QUOTE_TITLE_MAX);
+}
 
 export function activationRoute(flow: {
   kind: string;
@@ -132,14 +142,13 @@ export function buildActivationOptions(input: {
       alreadyActive = true;
     } else if (input.live) {
       const liveIsClassic = input.live.kind === "classic" && input.live.policy_key === null;
-      if (route === "classic" && liveIsClassic) replacesClassic = input.live;
+      // Etapas fixas não guardam contagem nem compromisso: podem dar lugar a qualquer
+      // fluxo, sempre com confirmação. Ciclos inteligentes nunca são trocados por aqui.
+      if (liveIsClassic) replacesClassic = input.live;
       else {
         blockedReason = liveRunConflictMessage(input.live);
         blockedByLive = true;
       }
-    } else if (route === "post_quote" && input.openOpportunityCount === 0) {
-      blockedReason =
-        "O pós-cotação acompanha uma cotação: crie uma oportunidade aberta para este cliente.";
     }
 
     options.push({
@@ -154,6 +163,11 @@ export function buildActivationOptions(input: {
       alreadyActive,
       replacesClassic,
       needsOpportunity: route === "post_quote",
+      createsOpportunity:
+        route === "post_quote" &&
+        blockedReason === null &&
+        !alreadyActive &&
+        input.openOpportunityCount === 0,
     });
   }
   const order: Record<ActivationRoute, number> = { post_quote: 0, smart: 1, classic: 2 };
@@ -165,9 +179,19 @@ export function buildActivationOptions(input: {
   );
 }
 
-/** Uma única opção disponível é pré-selecionada; várias exigem escolha. */
-export function defaultActivationOption(options: ActivationOption[]): ActivationOption | null {
+/**
+ * Uma única opção disponível é pré-selecionada; várias exigem escolha — exceto
+ * quando a tela de origem já diz qual acompanhamento a pessoa pediu.
+ */
+export function defaultActivationOption(
+  options: ActivationOption[],
+  preferRoute: ActivationRoute | null = null,
+): ActivationOption | null {
   const available = options.filter((option) => option.available);
+  if (preferRoute) {
+    const preferred = available.filter((option) => option.route === preferRoute);
+    if (preferred.length === 1) return preferred[0] ?? null;
+  }
   return available.length === 1 ? (available[0] ?? null) : null;
 }
 
@@ -176,6 +200,7 @@ export function activationSubmitBlocker(input: {
   canContact: boolean;
   contactBlockedReason: string | null;
   opportunityId: string | null;
+  newOpportunityTitle?: string;
   confirmReplace: boolean;
   pending: boolean;
 }): string | null {
@@ -184,7 +209,10 @@ export function activationSubmitBlocker(input: {
     return "Cadastre um telefone válido com DDD para acompanhar pelo WhatsApp.";
   if (!input.option) return "Escolha um fluxo para continuar.";
   if (!input.option.available) return input.option.blockedReason;
-  if (input.option.needsOpportunity && !input.option.alreadyActive && !input.opportunityId)
+  if (input.option.createsOpportunity) {
+    if ((input.newOpportunityTitle ?? "").trim().length < QUOTE_TITLE_MIN)
+      return "Dê um nome à cotação que este pós-cotação vai acompanhar.";
+  } else if (input.option.needsOpportunity && !input.option.alreadyActive && !input.opportunityId)
     return "Escolha a oportunidade (cotação) que este pós-cotação vai acompanhar.";
   if (input.option.replacesClassic && !input.confirmReplace)
     return `Confirme o encerramento de ${liveRunLabel(input.option.replacesClassic)} para iniciar este fluxo.`;

@@ -110,7 +110,7 @@ export const getContactSignals = createServerFn({ method: "GET" })
       context.supabase
         .from("followup_runs")
         .select(
-          "id, contact_id, conversation_id, status, policy_key, next_contact_at, next_contact_reason, next_contact_responsible, last_contact_accepted_at, created_at",
+          "id, flow_id, contact_id, conversation_id, status, policy_key, next_evaluation_at, next_contact_at, next_contact_reason, next_contact_responsible, last_contact_accepted_at, created_at",
         )
         .in("contact_id", ids)
         .in("status", ["active", "paused"])
@@ -135,9 +135,11 @@ export const getContactSignals = createServerFn({ method: "GET" })
     const postQuoteRuns = (runsResult.data ?? []).filter(
       (run) => run.policy_key === "post_quote_v1",
     );
-    const runIds = postQuoteRuns.map((run) => run.id);
+    const otherRuns = (runsResult.data ?? []).filter((run) => run.policy_key !== "post_quote_v1");
+    const runIds = (runsResult.data ?? []).map((run) => run.id);
+    const otherFlowIds = [...new Set(otherRuns.map((run) => run.flow_id))];
     const conversationIds = [...new Set(postQuoteRuns.map((run) => run.conversation_id))];
-    const [actionsResult, reviewsResult] = await Promise.all([
+    const [actionsResult, reviewsResult, flowsResult] = await Promise.all([
       runIds.length
         ? context.supabase
             .from("scheduled_actions")
@@ -154,7 +156,11 @@ export const getContactSignals = createServerFn({ method: "GET" })
             .eq("commitment_type", "date_review")
             .eq("status", "pending")
         : Promise.resolve({ data: [], error: null }),
+      otherFlowIds.length
+        ? context.supabase.from("followup_flows").select("id,name").in("id", otherFlowIds)
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    if (flowsResult.error) throw new Error(flowsResult.error.message);
     if (actionsResult.error) throw new Error(actionsResult.error.message);
     if (reviewsResult.error) throw new Error(reviewsResult.error.message);
 
@@ -167,6 +173,7 @@ export const getContactSignals = createServerFn({ method: "GET" })
           blocked_actions: 0,
           last_inbound_at: null,
           post_quote: null,
+          other_followup: null,
         },
       ]),
     );
@@ -195,6 +202,23 @@ export const getContactSignals = createServerFn({ method: "GET" })
         (item) => item.conversation_id === run.conversation_id,
       ).length;
       signal.post_quote = { run, action, reviews };
+    }
+
+    const flowNames = new Map((flowsResult.data ?? []).map((flow) => [flow.id, flow.name]));
+    for (const run of otherRuns) {
+      if (!run.contact_id) continue;
+      const signal = signals.get(run.contact_id);
+      if (!signal) continue;
+      if (signal.other_followup?.status === "active") continue;
+      if (signal.other_followup && run.status !== "active") continue;
+      const next = (actionsResult.data ?? []).find(
+        (item) => item.flow_run_id === run.id && item.status !== "blocked",
+      );
+      signal.other_followup = {
+        flow_name: flowNames.get(run.flow_id) ?? "Acompanhamento",
+        status: run.status === "active" ? "active" : "paused",
+        next_at: next?.scheduled_for ?? run.next_evaluation_at ?? null,
+      };
     }
 
     for (const action of blockedResult.data ?? []) {

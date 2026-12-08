@@ -74,7 +74,10 @@ function ContactsPage() {
   const signalById = new Map((signals.data ?? []).map((signal) => [signal.contact_id, signal]));
   const visibleContacts = (contacts.data ?? []).filter((contact) => {
     if (operationFilter === "all") return true;
-    const operational = postQuoteOperationalView(signalById.get(contact.id)?.post_quote);
+    const signal = signalById.get(contact.id);
+    const operational = postQuoteOperationalView(signal?.post_quote);
+    if (!operational && operationFilter === "automatic")
+      return signal?.other_followup?.status === "active";
     return operational?.mode === operationFilter;
   });
 
@@ -264,6 +267,21 @@ function ContactsPage() {
                               {operational.reason}
                             </p>
                           </>
+                        ) : signal?.other_followup ? (
+                          <>
+                            <Badge
+                              variant={
+                                signal.other_followup.status === "active" ? "success" : "warning"
+                              }
+                            >
+                              {signal.other_followup.status === "active"
+                                ? "Em acompanhamento"
+                                : "Pausado"}
+                            </Badge>
+                            <p className="mt-2 truncate text-sm font-semibold">
+                              {signal.other_followup.flow_name}
+                            </p>
+                          </>
                         ) : (
                           <>
                             <Badge variant="outline">Sem acompanhamento</Badge>
@@ -272,7 +290,7 @@ function ContactsPage() {
                             </p>
                           </>
                         )}
-                        {signal?.followup_status === "paused" && (
+                        {signal?.followup_status === "paused" && !signal.other_followup && (
                           <p className="mt-1 text-xs font-medium text-warning-foreground">
                             Acompanhamento pausado
                           </p>
@@ -288,10 +306,15 @@ function ContactsPage() {
                         <p className="mt-1 text-sm font-semibold">
                           {operational?.nextAt
                             ? spFormat.format(new Date(operational.nextAt))
-                            : "Sem data definida"}
+                            : !operational && signal?.other_followup?.next_at
+                              ? spFormat.format(new Date(signal.other_followup.next_at))
+                              : "Sem data definida"}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                          {operational?.responsible ?? "Você"}
+                          {operational?.responsible ??
+                            (signal?.other_followup?.status === "active"
+                              ? "Acompanhamento automático"
+                              : "Você")}
                         </p>
                       </div>
                       <span className="hidden size-8 place-items-center rounded-full text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground lg:grid">

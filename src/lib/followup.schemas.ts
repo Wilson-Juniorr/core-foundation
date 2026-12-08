@@ -168,7 +168,9 @@ export const activateFollowupSchema = z.object({
   contactId: z.string().uuid(),
   conversationId: z.string().uuid().optional().nullable(),
   opportunityId: z.string().uuid().optional().nullable(),
-  /** Encerrar outro fluxo clássico só quando o usuário confirmou explicitamente. */
+  /** Pós-cotação sem cotação cadastrada: nome da cotação criada junto com a ativação. */
+  newOpportunityTitle: z.string().trim().min(2).max(120).optional().nullable(),
+  /** Encerrar o fluxo de etapas fixas em andamento só com confirmação explícita. */
   replaceClassic: z.boolean().optional().default(false),
   contextNote: z
     .string()

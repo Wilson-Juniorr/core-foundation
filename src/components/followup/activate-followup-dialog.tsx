@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
@@ -31,10 +32,13 @@ import { formatDateTime } from "@/lib/domain/datetime";
 import { activateFollowupFn } from "@/lib/followup.functions";
 import { activationContextQuery, flowPreviewQuery, followupKeys } from "@/lib/followup.queries";
 import {
+  QUOTE_TITLE_MAX,
   activationSubmitBlocker,
   defaultActivationOption,
+  defaultQuoteTitle,
   liveRunConflictMessage,
   liveRunLabel,
+  type ActivationRoute,
 } from "@/lib/followup/activation";
 import type { ActivationResult } from "@/lib/followup/activation.server";
 import { ACTION_TYPE_LABELS } from "@/lib/followup/labels";
@@ -52,12 +56,15 @@ export function ActivateFollowupDialog({
   contactId,
   conversationId,
   opportunityId: preferredOpportunityId = null,
+  preferRoute = null,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contactId: string;
   conversationId: string | null;
   opportunityId?: string | null;
+  /** A tela de origem já diz qual acompanhamento a pessoa pediu (ex.: cartão do pós-cotação). */
+  preferRoute?: ActivationRoute | null;
 }) {
   const queryClient = useQueryClient();
   const activate = useServerFn(activateFollowupFn);
@@ -66,6 +73,7 @@ export function ActivateFollowupDialog({
   const [opportunityId, setOpportunityId] = useState<string | null>(null);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [note, setNote] = useState("");
+  const [quoteTitle, setQuoteTitle] = useState<string | null>(null);
   const [result, setResult] = useState<ActivationResult | null>(null);
 
   const data = context.data;
@@ -79,6 +87,7 @@ export function ActivateFollowupDialog({
       setOpportunityId(null);
       setConfirmReplace(false);
       setNote("");
+      setQuoteTitle(null);
       setResult(null);
       mutation.reset();
     }
@@ -88,9 +97,9 @@ export function ActivateFollowupDialog({
   // Uma única opção disponível vem pré-selecionada; várias exigem escolha.
   useEffect(() => {
     if (open && data && selectedId === null) {
-      setSelectedId(defaultActivationOption(data.options)?.id ?? null);
+      setSelectedId(defaultActivationOption(data.options, preferRoute)?.id ?? null);
     }
-  }, [open, data, selectedId]);
+  }, [open, data, selectedId, preferRoute]);
 
   // Uma oportunidade aberta é pré-selecionada; várias exigem escolha explícita.
   useEffect(() => {
@@ -118,7 +127,12 @@ export function ActivateFollowupDialog({
           flowId: option.id,
           contactId,
           conversationId,
-          opportunityId: option.needsOpportunity ? opportunityId : (preferredOpportunityId ?? null),
+          opportunityId: option.createsOpportunity
+            ? null
+            : option.needsOpportunity
+              ? opportunityId
+              : (preferredOpportunityId ?? null),
+          newOpportunityTitle: option.createsOpportunity ? newOpportunityTitle.trim() : null,
           replaceClassic: Boolean(option.replacesClassic) && confirmReplace,
           contextNote: option.route === "post_quote" && note.trim() ? note.trim() : null,
         },
@@ -135,6 +149,8 @@ export function ActivateFollowupDialog({
         queryClient.invalidateQueries({ queryKey: ["post-quote"] }),
         queryClient.invalidateQueries({ queryKey: attentionKeys.root }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["contacts"] }),
+        queryClient.invalidateQueries({ queryKey: ["opportunities"] }),
       ]);
     },
     onError: async (error) => {
@@ -144,12 +160,14 @@ export function ActivateFollowupDialog({
     },
   });
 
+  const newOpportunityTitle = quoteTitle ?? defaultQuoteTitle(data?.contactName);
   const blocker = data
     ? activationSubmitBlocker({
         option,
         canContact: data.canContact,
         contactBlockedReason: data.contactBlockedReason,
         opportunityId,
+        newOpportunityTitle,
         confirmReplace,
         pending: mutation.isPending,
       })
@@ -310,21 +328,39 @@ export function ActivateFollowupDialog({
 
             {option?.available && option.needsOpportunity && !option.alreadyActive ? (
               <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="activation-opportunity">Oportunidade (cotação)</Label>
-                  <Select value={opportunityId ?? ""} onValueChange={setOpportunityId}>
-                    <SelectTrigger id="activation-opportunity" className="min-h-11">
-                      <SelectValue placeholder="Escolha a cotação" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {openOpportunities.map((row) => (
-                        <SelectItem key={row.id} value={row.id}>
-                          {row.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {option.createsOpportunity ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="activation-quote-title">Nome da cotação</Label>
+                    <Input
+                      id="activation-quote-title"
+                      className="min-h-11"
+                      value={newOpportunityTitle}
+                      maxLength={QUOTE_TITLE_MAX}
+                      onChange={(event) => setQuoteTitle(event.target.value)}
+                      aria-describedby="activation-quote-title-help"
+                    />
+                    <p id="activation-quote-title-help" className="text-xs text-muted-foreground">
+                      Este cliente ainda não tem cotação cadastrada. Ela é criada junto com a
+                      ativação e aparece no seu funil.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="activation-opportunity">Oportunidade (cotação)</Label>
+                    <Select value={opportunityId ?? ""} onValueChange={setOpportunityId}>
+                      <SelectTrigger id="activation-opportunity" className="min-h-11">
+                        <SelectValue placeholder="Escolha a cotação" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {openOpportunities.map((row) => (
+                          <SelectItem key={row.id} value={row.id}>
+                            {row.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="space-y-1.5">
                   <Label htmlFor="activation-note">O que ficou combinado? (opcional)</Label>
                   <Textarea

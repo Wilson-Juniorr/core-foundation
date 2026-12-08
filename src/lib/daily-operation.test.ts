@@ -20,6 +20,7 @@ function signal(overrides: Partial<PostQuoteRunView> = {}): ContactSignal {
     contact_id: "test",
     followup_status: "active",
     blocked_actions: 0,
+    other_followup: null,
     last_inbound_at: null,
     post_quote: {
       run: {

@@ -4,6 +4,7 @@ import {
   activationSubmitBlocker,
   buildActivationOptions,
   defaultActivationOption,
+  defaultQuoteTitle,
   type ActivatableFlow,
   type LiveRunSummary,
 } from "./activation";
@@ -67,7 +68,76 @@ describe("opções da entrada comum", () => {
       available: true,
       needsOpportunity: false,
     });
-    expect(options.find((o) => o.id === "pq")?.blockedReason).toContain("oportunidade aberta");
+    // Sem cotação cadastrada o pós-cotação continua disponível: a cotação nasce na ativação.
+    expect(options.find((o) => o.id === "pq")).toMatchObject({
+      available: true,
+      blockedReason: null,
+      needsOpportunity: true,
+      createsOpportunity: true,
+    });
+  });
+
+  it("cliente sem cotação: basta dar um nome à cotação para ativar o pós-cotação", () => {
+    const [pq] = buildActivationOptions({
+      flows: [postQuote],
+      live: null,
+      openOpportunityCount: 0,
+    });
+    const base = {
+      option: pq ?? null,
+      canContact: true,
+      contactBlockedReason: null,
+      opportunityId: null,
+      confirmReplace: false,
+      pending: false,
+    };
+    expect(activationSubmitBlocker({ ...base, newOpportunityTitle: " " })).toContain(
+      "Dê um nome à cotação",
+    );
+    expect(
+      activationSubmitBlocker({ ...base, newOpportunityTitle: defaultQuoteTitle("Maria") }),
+    ).toBeNull();
+    expect(defaultQuoteTitle("Maria")).toBe("Cotação — Maria");
+    expect(defaultQuoteTitle(null)).toBe("Cotação");
+    const [withQuote] = buildActivationOptions({
+      flows: [postQuote],
+      live: null,
+      openOpportunityCount: 1,
+    });
+    expect(withQuote?.createsOpportunity).toBe(false);
+  });
+
+  it("etapas fixas em andamento dão lugar a qualquer fluxo, só com confirmação", () => {
+    const live = { ...liveLegacy, kind: "classic", flow_name: "Novo lead", status: "active" };
+    const options = buildActivationOptions({
+      flows: [smart, postQuote],
+      live,
+      openOpportunityCount: 0,
+    });
+    for (const option of options) {
+      expect(option.available).toBe(true);
+      expect(option.replacesClassic?.id).toBe("run");
+      const base = {
+        option,
+        canContact: true,
+        contactBlockedReason: null,
+        opportunityId: null,
+        newOpportunityTitle: "Cotação — Maria",
+        pending: false,
+      };
+      expect(activationSubmitBlocker({ ...base, confirmReplace: false })).toContain("Confirme");
+      expect(activationSubmitBlocker({ ...base, confirmReplace: true })).toBeNull();
+    }
+  });
+
+  it("a tela de origem pré-seleciona o acompanhamento pedido", () => {
+    const options = buildActivationOptions({
+      flows: [classic, smart, postQuote],
+      live: null,
+      openOpportunityCount: 0,
+    });
+    expect(defaultActivationOption(options)).toBeNull();
+    expect(defaultActivationOption(options, "post_quote")?.id).toBe("pq");
   });
 
   it("ciclo antigo vira conflito nomeado, nunca substituição automática", () => {
@@ -106,7 +176,7 @@ describe("opções da entrada comum", () => {
 
   it("pré-seleciona só quando há uma única opção disponível", () => {
     const one = buildActivationOptions({
-      flows: [classic, postQuote],
+      flows: [classic],
       live: null,
       openOpportunityCount: 0,
     });

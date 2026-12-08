@@ -134,6 +134,7 @@ export const activateFollowupFn = createServerFn({ method: "POST" })
       contactId: data.contactId,
       conversationId: data.conversationId ?? null,
       opportunityId: data.opportunityId ?? null,
+      newOpportunityTitle: data.newOpportunityTitle ?? null,
       replaceClassic: data.replaceClassic,
       contextNote: data.contextNote,
     });
