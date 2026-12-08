@@ -1,3 +1,12 @@
+# Nove clientes de dezembro no ritmo do pós-cotação — 08/12
+
+- [x] Causa do travamento: objeção antiga já respondida virava pendência que pausava o cliente para sempre; agora só trava enquanto não respondida e recente (7 dias), e o que ela pausou volta sozinho
+- [x] Nove clientes trocados um a um para o pós-cotação: cotação em "Cotação enviada", próximo contato 09/12 às 10h, nada enviado na troca
+- [x] Data de nascimento do Fernando lida como retorno: registro encerrado (a leitura já estava corrigida no código)
+- [ ] Conferir em 09/12 após as 10h se os primeiros contatos saíram e foram recebidos (primeiro envio real do pós-cotação)
+- [ ] Agendamentos automáticos continuam chamando a prévia (roda a última versão salva, não a publicada)
+- [ ] Publicar esta correção
+
 # Revisão total do sistema — plano aprovado em 08/12
 
 - [x] Janela "Novo cliente" cortada: reproduzida (42px em 916px, 115px e topo cortado em 375px) e corrigida na base de todas as janelas

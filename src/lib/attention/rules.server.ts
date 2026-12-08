@@ -474,7 +474,8 @@ export async function detectAttention(
         build({
           ...shared,
           kind: "objection_needs_human",
-          dedupe_key: `objection:${memory.contact_id}`,
+          // Cada objeção nova é uma pendência nova: uma já resolvida não esconde a próxima.
+          dedupe_key: `objection:${memory.contact_id}:${latestObjectionAt ?? "sem-data"}`,
           title: "Objeção precisa de você",
           summary: openObjection.value,
           reason: `Prioridade alta porque existe uma objeção aberta de ${name} que automação genérica não resolve.`,
