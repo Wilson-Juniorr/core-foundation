@@ -1,7 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
-import { chatIdFromPhone, isSendablePhone, normalizePhone } from "@/lib/domain/phone";
+import {
+  chatIdFromPhone,
+  isSendablePhone,
+  normalizePhone,
+  phoneVariants,
+} from "@/lib/domain/phone";
 import { waLog } from "./log.server";
 import { getWhatsAppProvider } from "./provider.server";
 import { loadCredentials, upsertConversation } from "./store.server";
@@ -96,13 +101,32 @@ export async function ensureConversationForContact(
   // 1) Conversa já vinculada ao cliente.
   const { data: linked, error: linkedError } = await db
     .from("conversations")
-    .select("id, phone_number")
+    .select("id, phone_number, last_message_at")
     .eq("whatsapp_connection_id", connection.id)
     .eq("contact_id", contactId)
     .order("last_message_at", { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle();
   if (linkedError) throw new Error(linkedError.message);
+  if (linked && !linked.last_message_at) {
+    // Conversa vinculada vazia não pode esconder a conversa real do mesmo número
+    // (o WhatsApp costuma identificá-la sem o nono dígito).
+    const { data: real, error: realError } = await db
+      .from("conversations")
+      .select("id")
+      .eq("whatsapp_connection_id", connection.id)
+      .in("phone_number", phoneVariants(phone))
+      .is("contact_id", null)
+      .not("last_message_at", "is", null)
+      .order("last_message_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (realError) throw new Error(realError.message);
+    if (real) {
+      await linkContact(db, real.id, contactId);
+      return { conversationId: real.id, phoneNumber: phone, source: "matched_local" };
+    }
+  }
   if (linked) {
     if (!linked.phone_number) {
       await db.from("conversations").update({ phone_number: phone }).eq("id", linked.id);
@@ -115,7 +139,9 @@ export async function ensureConversationForContact(
     .from("conversations")
     .select("id,contact_id")
     .eq("whatsapp_connection_id", connection.id)
-    .eq("phone_number", phone)
+    .in("phone_number", phoneVariants(phone))
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   if (byPhoneError) throw new Error(byPhoneError.message);
   if (byPhone) {

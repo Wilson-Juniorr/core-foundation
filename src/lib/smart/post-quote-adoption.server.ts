@@ -464,6 +464,20 @@ export async function adoptLegacyRunToPostQuote(
       { return_check_at: now.toISOString(), decision_reason: candidate.nextReason },
       { bumpVersion: false },
     );
+  // A troca lê a conversa inteira (textos e arquivos) antes do primeiro contato.
+  try {
+    const { enqueueAnalysis } = await import("@/lib/ai/analysis.server");
+    await enqueueAnalysis(db, {
+      userId,
+      contactId: run.contact_id,
+      conversationId: run.conversation_id,
+      reason: "post_quote_history",
+    });
+  } catch (error) {
+    console.error("post_quote_adoption_history_enqueue_failed", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+  }
   await writeAudit(db, userId, {
     action: "post_quote_policy_adopted",
     summary: "Acompanhamento antigo passou ao ritmo do pós-cotação, com a contagem real.",

@@ -12,6 +12,8 @@ export type MessageMediaContext = {
   content_understood?: boolean;
   /** Legado: acknowledgements antigos; não usar como sinônimo de leitura. */
   in_memory?: boolean;
+  /** A leitura já foi repetida uma vez depois de o arquivo não ter sido obtido. */
+  retried?: boolean;
 };
 
 type MessageWithMedia = {
@@ -58,6 +60,7 @@ export function getMediaContext(metadata: Json | null | undefined): MessageMedia
     ...(state["analysis_acknowledged"] === true ? { analysis_acknowledged: true } : {}),
     ...(state["content_understood"] === true ? { content_understood: true } : {}),
     ...(state["in_memory"] === true ? { in_memory: true } : {}),
+    ...(state["retried"] === true ? { retried: true } : {}),
   };
 }
 

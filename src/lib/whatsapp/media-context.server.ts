@@ -36,6 +36,7 @@ const MEDIA_COLUMNS =
 const BATCH_SIZE = 3;
 const MAX_BYTES = 8 * 1024 * 1024;
 const MODEL = "google/gemini-3.7-flash";
+const UNAVAILABLE_REASON = "Arquivo indisponível ou acima de 8 MB.";
 const ATTACHMENT_FILTER =
   "message_type.in.(audio,image),and(message_type.eq.document,or(media_mime_type.ilike.application/pdf*,media_filename.ilike.*.pdf))";
 const SCHEMA = {
@@ -113,7 +114,8 @@ async function downloadRemoteMedia(
     !(fromProvider && target.hostname.endsWith(".uazapi.com"))
   )
     return null;
-  const response = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(15_000) });
+  // O servidor publicado não aceita redirect "error": "manual" devolve o 3xx, recusado abaixo.
+  const response = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
   if (!response.ok || !response.body || Number(response.headers.get("content-length")) > MAX_BYTES)
     return null;
   const reader = response.body.getReader();
@@ -153,7 +155,7 @@ async function extractMedia(db: Db, message: MediaRow): Promise<MessageMediaCont
   }
   if (!kind) return { status: "failed", reason: "Formato não suportado." };
   const file = await downloadMedia(db, message);
-  if (!file) return { status: "failed", reason: "Arquivo indisponível ou acima de 8 MB." };
+  if (!file) return { status: "failed", reason: UNAVAILABLE_REASON };
   const { blob, mime } = file;
 
   if (kind === "pdf") {
@@ -231,13 +233,21 @@ function audioFormat(mime: string): string | null {
 
 async function processMedia(db: Db, message: MediaRow): Promise<void> {
   const before = messageMetadata(message.metadata);
+  const previous = getMediaContext(before);
+  // Arquivo que não pôde ser obtido ganha uma única nova tentativa.
+  const retried = previous?.status === "failed" || previous?.retried === true;
   const claim = crypto.randomUUID();
   const { data: claimed, error: claimError } = await db
     .from("messages")
     .update({
       metadata: {
         ...before,
-        media_context: { status: "processing", claim, claimed_at: new Date().toISOString() },
+        media_context: {
+          status: "processing",
+          claim,
+          claimed_at: new Date().toISOString(),
+          ...(retried ? { retried: true } : {}),
+        },
       },
     })
     .eq("id", message.id)
@@ -264,7 +274,12 @@ async function processMedia(db: Db, message: MediaRow): Promise<void> {
   const metadata = messageMetadata(current?.metadata);
   const { data: saved, error: saveError } = await db
     .from("messages")
-    .update({ metadata: { ...metadata, media_context: { ...result, claim } } })
+    .update({
+      metadata: {
+        ...metadata,
+        media_context: { ...result, claim, ...(retried ? { retried: true } : {}) },
+      },
+    })
     .eq("id", message.id)
     .eq("user_id", message.user_id)
     .eq("metadata", JSON.stringify(metadata))
@@ -370,7 +385,10 @@ function attachmentQuery(db: Db, scope: Scope) {
 export async function readContactMedia(db: Db, scope: Scope) {
   const stale = new Date(Date.now() - 5 * 60_000).toISOString();
   const { data: pending, error } = await attachmentQuery(db, scope)
-    .or(`metadata->media_context.is.null,metadata->media_context->>claimed_at.lt.${stale}`)
+    .or(
+      `metadata->media_context.is.null,metadata->media_context->>claimed_at.lt.${stale},` +
+        `and(metadata->media_context->>status.eq.failed,metadata->media_context->>reason.like."Arquivo indispon*",metadata->media_context->retried.is.null)`,
+    )
     .order("sent_at")
     .order("id")
     .limit(BATCH_SIZE + 1);

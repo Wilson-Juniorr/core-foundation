@@ -55,3 +55,6 @@
 - A customer wait shown to the consultant comes from `loadCustomerWaitSource`; dismissing it goes through `reviewCustomerWait`, which re-plans with the shared planner and never sends.
 - Activation and return read consecutive inbound messages through `loadCustomerBurstText`, preserving extracted media evidence and failing closed on incomplete bursts; this prevents a final acknowledgement from hiding an earlier unanswered question.
 - Post-quote return dates use the shared scheduling helper and intersect the consultant and flow windows; AI decides eligibility, not arbitrary extra days on top of the persisted cadence.
+- Phone lookups go through `phoneVariants` (`src/lib/domain/phone.ts`, tested): WhatsApp drops the Brazilian ninth digit and an exact match splits one client into two conversations.
+- Server `fetch` never uses `redirect: "error"` (the hosted runtime rejects it; media reads failed silently); use `"manual"`. Unfetched media is retried once.
+- Adopting a legacy run enqueues the history analysis, so the first contact never runs on an empty memory.

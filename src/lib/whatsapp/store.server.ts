@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/integrations/supabase/types";
-import { normalizePhone, phoneFromChatId } from "@/lib/domain/phone";
+import { normalizePhone, phoneFromChatId, phoneVariants } from "@/lib/domain/phone";
 import { messagePreview } from "./labels";
 import { waLog } from "./log.server";
 import type { ProviderCredentials } from "./provider.server";
@@ -69,7 +69,7 @@ async function findContactByPhone(
     .from("contacts")
     .select("id")
     .eq("user_id", userId)
-    .eq("phone", phone)
+    .in("phone", phoneVariants(phone))
     .limit(2);
   if (error) {
     waLog.warn("contact_lookup_failed", { reason: error.message });
@@ -93,7 +93,9 @@ async function findConversationByPhone(admin: Admin, connectionId: string, phone
     .from("conversations")
     .select("*")
     .eq("whatsapp_connection_id", connectionId)
-    .eq("phone_number", phone)
+    .in("phone_number", phoneVariants(phone))
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   return data;
 }

@@ -28,6 +28,28 @@ export function normalizePhone(raw: string | null | undefined): string | null {
   return `+${digits}`;
 }
 
+/**
+ * O WhatsApp identifica muitos celulares brasileiros sem o nono dígito, enquanto
+ * o cadastro costuma tê-lo. As duas escritas são o mesmo número: toda busca de
+ * conversa ou cliente por telefone deve aceitar ambas.
+ */
+export function phoneVariants(value: string | null | undefined): string[] {
+  const phone = normalizePhone(value);
+  if (!phone) return [];
+  const match = /^\+55(\d{2})(\d{8,9})$/.exec(phone);
+  if (!match) return [phone];
+  const ddd = match[1] ?? "";
+  const subscriber = match[2] ?? "";
+  if (subscriber.length === 9 && subscriber.startsWith("9")) {
+    return [phone, `+55${ddd}${subscriber.slice(1)}`];
+  }
+  // Fixos começam de 2 a 5: só celulares ganham o nono dígito.
+  if (subscriber.length === 8 && /^[6-9]/.test(subscriber)) {
+    return [phone, `+55${ddd}9${subscriber}`];
+  }
+  return [phone];
+}
+
 export function formatPhone(value: string | null | undefined): string {
   if (!value) return "—";
 

@@ -82,10 +82,13 @@ describe("leitura de mídia na fila de análise", () => {
           mimetype: "audio/mpeg",
         });
       }
-      if (url.hostname === "fixture.uazapi.com" && url.pathname === "/files/audio.mp3")
+      if (url.hostname === "fixture.uazapi.com" && url.pathname === "/files/audio.mp3") {
+        // O servidor publicado rejeita redirect "error" e a leitura falharia sempre.
+        expect(init?.redirect).toBe("manual");
         return new Response(new Uint8Array([1, 2, 3]), {
           headers: { "content-type": "audio/mpeg" },
         });
+      }
       return gateway(String(input), init);
     });
     vi.stubGlobal("fetch", download);
