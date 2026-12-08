@@ -12,7 +12,11 @@ import type {
   ScoreFactor,
 } from "./types";
 
+import { chunk, fetchAllPages } from "./paging";
+
 type Client = SupabaseClient<Database>;
+
+const MAX_AUTORESOLVE_PER_SYNC = 3000;
 type Row = Database["public"]["Tables"]["attention_items"]["Row"] & {
   contacts?: { name: string } | null;
 };
@@ -76,26 +80,48 @@ export async function syncAttention(
   const now = new Date();
   const candidates = await detectAttention(db, userId, now);
 
-  const { data: existingRows } = await db
-    .from("attention_items")
-    .select("*")
-    .eq("user_id", userId)
-    .in("status", ["open", "snoozed", "resolved", "dismissed"]);
+  // Todas as pendências vivas, em páginas: com mais de mil linhas a consulta única
+  // deixava as demais abertas para sempre (e segurando envios do cliente).
+  const SYNC_COLUMNS =
+    "id, dedupe_key, status, snoozed_until, occurrences, suggested_action_source, contact_id";
+  const existingRows = await fetchAllPages(async (from, to) => {
+    const { data, error } = await db
+      .from("attention_items")
+      .select(SYNC_COLUMNS)
+      .eq("user_id", userId)
+      .in("status", ["open", "snoozed"])
+      .order("id")
+      .range(from, to);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  const existing = new Map(existingRows.map((row) => [row.dedupe_key, row]));
 
-  const existing = new Map((existingRows ?? []).map((row) => [row.dedupe_key, row]));
+  // Pendências já encerradas pelo consultor (ou automaticamente) não reabrem sozinhas.
+  const closedKeys = new Set<string>();
+  const unknownKeys = candidates
+    .map((candidate) => candidate.dedupe_key)
+    .filter((key) => !existing.has(key));
+  for (const keys of chunk(unknownKeys, 100)) {
+    const { data, error } = await db
+      .from("attention_items")
+      .select("dedupe_key")
+      .eq("user_id", userId)
+      .in("status", ["resolved", "dismissed"])
+      .in("dedupe_key", keys);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) closedKeys.add(row.dedupe_key);
+  }
 
   // Snoozes vencidos voltam para a fila sem perder histórico.
-  const expired = (existingRows ?? []).filter(
+  const expired = existingRows.filter(
     (row) => row.status === "snoozed" && row.snoozed_until && new Date(row.snoozed_until) <= now,
   );
-  if (expired.length > 0) {
-    await db
-      .from("attention_items")
-      .update({ status: "open", snoozed_until: null })
-      .in(
-        "id",
-        expired.map((row) => row.id),
-      );
+  for (const ids of chunk(
+    expired.map((row) => row.id),
+    100,
+  )) {
+    await db.from("attention_items").update({ status: "open", snoozed_until: null }).in("id", ids);
   }
 
   let created = 0;
@@ -105,6 +131,7 @@ export async function syncAttention(
 
   for (const candidate of candidates) {
     detectedKeys.add(candidate.dedupe_key);
+    if (closedKeys.has(candidate.dedupe_key)) continue;
     const current = existing.get(candidate.dedupe_key);
     const blocks = candidate.blocks_automation || HANDOFF_KINDS.has(candidate.kind);
 
@@ -155,7 +182,6 @@ export async function syncAttention(
     }
 
     // Deduplicação: o mesmo problema atualiza o item existente.
-    if (current.status === "resolved" || current.status === "dismissed") continue;
 
     const patch: Database["public"]["Tables"]["attention_items"]["Update"] = {
       priority: candidate.priority,
@@ -190,24 +216,31 @@ export async function syncAttention(
   }
 
   // O que não foi detectado agora deixou de existir: fecha automaticamente.
-  const stale = (existingRows ?? []).filter(
+  const stale = existingRows.filter(
     (row) => row.status === "open" && !detectedKeys.has(row.dedupe_key),
   );
-  if (stale.length > 0) {
-    await db
+  // Limite por rodada: um acúmulo antigo é encerrado em algumas rodadas, sem estourar o tempo.
+  for (const ids of chunk(
+    stale.slice(0, MAX_AUTORESOLVE_PER_SYNC).map((row) => row.id),
+    100,
+  )) {
+    const { error } = await db
       .from("attention_items")
       .update({
         status: "resolved",
         resolved_at: now.toISOString(),
         resolution_note: "Resolvido automaticamente: a situação não ocorre mais.",
       })
-      .in(
-        "id",
-        stale.map((row) => row.id),
-      );
+      .in("id", ids);
+    if (error) console.error("attention_autoresolve_failed", error.message);
   }
 
-  return { created, updated, autoResolved: stale.length, pausedRuns };
+  return {
+    created,
+    updated,
+    autoResolved: Math.min(stale.length, MAX_AUTORESOLVE_PER_SYNC),
+    pausedRuns,
+  };
 }
 
 /**

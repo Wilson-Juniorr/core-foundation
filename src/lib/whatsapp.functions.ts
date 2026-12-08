@@ -93,8 +93,10 @@ export const listConversations = createServerFn({ method: "GET" })
       .from("conversations")
       .select("*, contacts(name)")
       .eq("is_archived", false)
+      // Só conversas de clientes cadastrados: as pessoais do mesmo número não entram na operação.
+      .not("contact_id", "is", null)
       .order("last_message_at", { ascending: false, nullsFirst: false })
-      .limit(200);
+      .limit(1000);
 
     if (data.search) {
       const term = `%${data.search}%`;

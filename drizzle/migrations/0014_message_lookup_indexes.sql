@@ -1,0 +1,2 @@
+CREATE INDEX IF NOT EXISTS messages_user_sent_desc_idx ON public.messages (user_id, sent_at DESC);
+CREATE INDEX IF NOT EXISTS messages_conversation_external_idx ON public.messages (conversation_id, external_message_id) WHERE external_message_id IS NOT NULL;

@@ -157,7 +157,8 @@ export async function detectAttention(
       .from("conversations")
       .select("id, contact_id, display_name, phone_number, last_message_at, unread_count")
       .eq("user_id", userId)
-      .eq("is_archived", false),
+      .eq("is_archived", false)
+      .not("contact_id", "is", null),
     db
       .from("messages")
       .select(
@@ -238,23 +239,9 @@ export async function detectAttention(
       : null;
     const value = opportunity ? Number(opportunity.estimated_value ?? 0) : null;
 
-    if (!conversation.contact_id) {
-      candidates.push(
-        build({
-          kind: "unlinked_conversation",
-          dedupe_key: `unlinked_conversation:${conversation.id}`,
-          title: "Conversa sem cliente",
-          summary: `${name} conversa sem cadastro vinculado.`,
-          reason:
-            "Média prioridade porque esta conversa não está vinculada a nenhum cliente, então o histórico comercial não é registrado.",
-          suggested_action: "Vincular a conversa a um cliente existente ou criar o cadastro.",
-          suggested_action_kind: "fix_operational",
-          bucket: "today",
-          conversation_id: conversation.id,
-          factors: [],
-        }),
-      );
-    }
+    // Conversa sem cliente cadastrado é conversa pessoal do consultor no mesmo
+    // número: não vira pendência. O cadastro do cliente é que liga a conversa.
+    if (!conversation.contact_id) continue;
 
     if (!inbound) continue;
 

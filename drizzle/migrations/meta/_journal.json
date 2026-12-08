@@ -99,6 +99,13 @@
       "when": 1796683575843,
       "tag": "0013_post_quote_legacy_adoption",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796737201317,
+      "tag": "0014_message_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }
