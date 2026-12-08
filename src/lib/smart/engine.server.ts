@@ -342,6 +342,21 @@ export async function startSmartFlow(
     },
   });
 
+  // A conversa inteira é lida antes da primeira avaliação, mesmo sem mensagem nova.
+  try {
+    const { enqueueAnalysis } = await import("@/lib/ai/analysis.server");
+    await enqueueAnalysis(db, {
+      userId,
+      contactId: input.contactId,
+      conversationId: input.conversationId,
+      reason: "followup_history",
+    });
+  } catch (error) {
+    console.error("smart_history_enqueue_failed", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+  }
+
   // A avaliação real acontece no ciclo do scheduler, nunca de forma síncrona.
   return { runId: run.id, evaluateAt: postQuote ? initialAt : now.toISOString() };
 }

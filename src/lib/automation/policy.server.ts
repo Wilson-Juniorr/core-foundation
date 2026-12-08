@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { normalizePhone } from "@/lib/domain/phone";
+import { normalizePhone, phoneVariants } from "@/lib/domain/phone";
 import type { Database } from "@/integrations/supabase/types";
 import type {
   AutomationPolicySettings,
@@ -138,8 +138,8 @@ async function isTestAllowlisted(
     .select("phone_number")
     .eq("id", conversationId)
     .maybeSingle();
-  const target = normalizePhone(data?.phone_number);
-  return Boolean(target && allowlist.includes(target));
+  // O número de teste pode estar salvo com o nono dígito e a conversa sem ele.
+  return phoneVariants(data?.phone_number).some((target) => allowlist.includes(target));
 }
 
 /**

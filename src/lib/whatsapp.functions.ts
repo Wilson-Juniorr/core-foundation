@@ -102,7 +102,14 @@ export const listConversations = createServerFn({ method: "GET" })
 
     if (data.search) {
       const term = `%${data.search}%`;
-      query = query.or(`display_name.ilike.${term},phone_number.ilike.${term}`);
+      const { phoneSearchDigits } = await import("./domain/phone");
+      // Telefone digitado com parênteses, traço ou nono dígito acha a mesma conversa.
+      const phones = /^[\d\s()+.\-/]+$/.test(data.search.trim())
+        ? phoneSearchDigits(data.search).map((value) => `phone_number.ilike.%${value}%`)
+        : [];
+      query = query.or(
+        [`display_name.ilike.${term}`, `phone_number.ilike.${term}`, ...phones].join(","),
+      );
     }
 
     const { data: rows, error } = await query;

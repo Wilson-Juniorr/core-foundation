@@ -50,6 +50,23 @@ export function phoneVariants(value: string | null | undefined): string[] {
   return [phone];
 }
 
+/**
+ * Sequências de dígitos para buscar um telefone digitado em qualquer formato,
+ * incluindo a escrita sem (ou com) o nono dígito que o WhatsApp registra.
+ */
+export function phoneSearchDigits(search: string): string[] {
+  const digits = search.replace(/\D/g, "");
+  if (digits.length < 3) return [];
+  const local = digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
+  const third = local[2] ?? "";
+  let alternate: string | null = null;
+  if (local.length === 11 && third === "9") alternate = local.slice(0, 2) + local.slice(3);
+  else if (local.length === 10 && /[6-9]/.test(third))
+    alternate = `${local.slice(0, 2)}9${local.slice(2)}`;
+  else if (local.length === 9 && local.startsWith("9")) alternate = local.slice(1);
+  return alternate ? [digits, alternate] : [digits];
+}
+
 export function formatPhone(value: string | null | undefined): string {
   if (!value) return "—";
 

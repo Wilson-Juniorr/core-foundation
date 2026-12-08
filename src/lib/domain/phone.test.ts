@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phoneVariants } from "./phone";
+import { phoneSearchDigits, phoneVariants } from "./phone";
 
 describe("phoneVariants", () => {
   it("trata o celular com e sem o nono dígito como o mesmo número", () => {
@@ -15,5 +15,19 @@ describe("phoneVariants", () => {
     expect(phoneVariants("+14155550100")).toEqual(["+14155550100"]);
     expect(phoneVariants("")).toEqual([]);
     expect(phoneVariants(null)).toEqual([]);
+  });
+});
+
+describe("phoneSearchDigits", () => {
+  it("busca o número digitado com nono dígito também na escrita sem ele", () => {
+    expect(phoneSearchDigits("(61) 99190-0000")).toEqual(["61991900000", "6191900000"]);
+    expect(phoneSearchDigits("+55 61 9190-0000")).toEqual(["556191900000", "61991900000"]);
+    expect(phoneSearchDigits("99190-0000")).toEqual(["991900000", "91900000"]);
+  });
+
+  it("não cria alternativa para trechos curtos ou telefone fixo", () => {
+    expect(phoneSearchDigits("9190")).toEqual(["9190"]);
+    expect(phoneSearchDigits("(11) 3333-4444")).toEqual(["1133334444"]);
+    expect(phoneSearchDigits("11")).toEqual([]);
   });
 });

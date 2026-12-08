@@ -129,7 +129,7 @@ export async function findDuplicateContacts(
   supabase: Client,
   input: { phone?: string | null; email?: string | null; excludeId?: string | null },
 ): Promise<Contact[]> {
-  const { normalizePhone } = await import("./domain/phone");
+  const { normalizePhone, phoneVariants } = await import("./domain/phone");
 
   const phone = normalizePhone(input.phone ?? null);
   const email = input.email?.trim().toLowerCase() || null;
@@ -138,7 +138,11 @@ export async function findDuplicateContacts(
   const found = new Map<string, Contact>();
 
   if (phone) {
-    const { data } = await supabase.from("contacts").select("*").eq("phone", phone).limit(5);
+    const { data } = await supabase
+      .from("contacts")
+      .select("*")
+      .in("phone", phoneVariants(phone))
+      .limit(5);
     for (const row of data ?? []) found.set(row.id, row as Contact);
   }
 

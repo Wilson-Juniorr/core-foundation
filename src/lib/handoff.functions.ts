@@ -174,7 +174,7 @@ export const saveAlertSettingsFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(alertSettingsSchema.parse)
   .handler(async ({ context, data }) => {
-    const { isSendablePhone, normalizePhone } = await import("./domain/phone");
+    const { isSendablePhone, normalizePhone, phoneVariants } = await import("./domain/phone");
     const phone = data.alert_phone ? normalizePhone(data.alert_phone) : null;
     if (phone && !isSendablePhone(phone)) throw new Error("Número inválido. Use DDD + número.");
 
@@ -184,7 +184,7 @@ export const saveAlertSettingsFn = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .limit(1)
       .maybeSingle();
-    if (phone && connection?.phone_number && normalizePhone(connection.phone_number) === phone) {
+    if (phone && phoneVariants(connection?.phone_number).includes(phone)) {
       throw new Error("Use um número diferente do WhatsApp da empresa.");
     }
 
